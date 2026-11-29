@@ -90,10 +90,18 @@ export function parseSceneDialogueResponse(response, scene, language = 'en') {
   return { ok: true, sceneId: clean(scene.id, 120), lines };
 }
 
-export function selectScenesMissingDialogue(scenes) {
+export function selectScenesMissingDialogue(scenes, language = null) {
   if (!Array.isArray(scenes)) return [];
+  const expectedLanguage = clean(language, 20).toLowerCase();
   return scenes.map((scene, index) => ({ scene, index }))
-    .filter(({ scene }) => !Array.isArray(scene?.dialogue) || scene.dialogue.length === 0);
+    .filter(({ scene }) => {
+      const dialogue = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
+      const spokenLines = dialogue.filter(line => isRecord(line) && clean(line.text));
+      if (!spokenLines.length) return true;
+      if (!expectedLanguage) return false;
+      return spokenLines.some(line => clean(line.language, 20)
+        && clean(line.language, 20).toLowerCase() !== expectedLanguage);
+    });
 }
 
 export async function generateSceneDialogue({ runtime, scene, language = 'en', request = '', characterBible = [], signal } = {}) {
