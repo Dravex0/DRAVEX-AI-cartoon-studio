@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { syncSceneDialogueDraft } from "../src/scene-dialogue-sync.js";
+import { parseDialogueLines, formatDialogueLines } from "../src/dialogue-lines.js";
 
 const dialogue = [{ characterId: "Foxy", text: "Hello!", language: "en" }];
 const cues = [{ cueId: "scene-1:dialogue:1", characterId: "Foxy", text: "Hello!", audioHash: "a".repeat(64), durationMs: 500 }];
@@ -40,4 +41,21 @@ test("removes orphaned voice artifacts when legacy scene metadata has no dialogu
 test("rejects invalid scene and dialogue inputs", () => {
   assert.throws(() => syncSceneDialogueDraft(null, []), /scene object/);
   assert.throws(() => syncSceneDialogueDraft({ id: "scene-1" }, "Foxy: Hello"), /dialogueLines must be an array/);
+});
+
+
+test("preserves valid voice artifacts through the real dialogue editor format/parse round trip", () => {
+  const scene = {
+    id: "scene-1",
+    dialogue,
+    voiceCues: cues,
+    voiceTimeline: { tracks: cues }
+  };
+  const editorText = formatDialogueLines(scene.dialogue);
+  const parsedEditorText = parseDialogueLines(editorText, "en");
+  const result = syncSceneDialogueDraft(scene, parsedEditorText);
+  assert.equal(editorText, "Foxy: Hello!");
+  assert.equal(result, scene);
+  assert.equal(result.voiceCues, cues);
+  assert.equal(result.voiceTimeline.tracks, cues);
 });
