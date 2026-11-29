@@ -1908,6 +1908,8 @@ function isLocalSceneVoiceReady({step}={}){
 
 async function generateSceneVoicesForCurrentScene({signal,onProgress=()=>{},step=null}={}){
  const locale=storyLanguage();
+ // Treat the visible editor as authoritative, including an intentionally cleared field.
+ persistCurrentSceneDialogueToMetadata(locale);
  const currentSceneId=String(sceneMetadata[sceneIndex]?.id||'');
  const currentDialogueText=$('sceneDialogue').value;
  const targetResolution=resolveUniversalVoiceTargets(step,sceneMetadata,sceneIndex);
