@@ -275,3 +275,39 @@ test('accepts voice cues only when every dialogue line has a matching speaker an
     voiceCues: [voiceCues[0], { ...voiceCues[1], text: 'Goodbye' }]
   }), false);
 });
+
+test('legacy dialogue without a speaker is treated as Narrator and scheduled for voice generation', () => {
+  const scenes = [{
+    id: 'legacy-narrator',
+    dialogue: [{ text: 'Hello!' }],
+    voiceCues: []
+  }];
+  const result = resolveAutomaticSpeechTasks({ request: '', scenes, language: 'en' });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'legacy-narrator', index: 0 }]);
+});
+
+test('accepts a matching Narrator voice cue for legacy dialogue without a characterId', () => {
+  const scene = {
+    dialogue: [{ text: 'Hello!' }],
+    voiceCues: [{
+      characterName: 'Narrator',
+      text: 'Hello!',
+      language: 'en',
+      audioHash: hash,
+      durationMs: 500
+    }]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), true);
+});
+
+test('ignores blank legacy dialogue rows when matching visible dialogue and voice cues', () => {
+  const cue = { characterId: 'Fox', text: 'Hello', language: 'en', audioHash: hash, durationMs: 500 };
+  const scene = {
+    dialogue: [{ characterId: 'Fox', text: 'Hello' }, { characterId: '', text: '   ' }],
+    voiceCues: [cue]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), true);
+});
