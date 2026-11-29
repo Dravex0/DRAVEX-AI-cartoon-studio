@@ -362,3 +362,13 @@ test('requires exported voice cue language to match the active story language', 
   assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'ru' }] }, 'en'), false);
   assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'en' }] }, 'en'), true);
 });
+
+test('rejects voice cues when dialogue text is explicitly tagged for another language', () => {
+  const cue = { characterId: 'Fox', text: 'Hello there.', language: 'ru', audioHash: hash, durationMs: 800 };
+  const scene = {
+    dialogue: [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }],
+    voiceCues: [cue]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'ru'), false);
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), false);
+});
