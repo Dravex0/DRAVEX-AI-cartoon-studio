@@ -219,7 +219,7 @@ universalCapabilityRegistry.register({
    const resolvedIndex=sceneMetadata.findIndex(item=>item&&String(item.id||'')===sceneId);
    if(resolvedIndex<0)throw new Error('Scene '+(index+1)+' was removed during dialogue generation.');
    const liveMeta=sceneMetadata[resolvedIndex];
-   const liveScene={...liveMeta,title:titles[resolvedIndex]||liveMeta.title||'',description:descriptions[resolvedIndex]||liveMeta.description||'',characters:Array.isArray(liveMeta.characters)?liveMeta.characters:[]};
+   const liveScene={...liveMeta,title:titles[resolvedIndex]||liveMeta.title||'',description:descriptions[resolvedIndex]||liveMeta.description||'',characters:normalizeSceneCast(liveMeta.characters)};
    const liveFingerprint=JSON.stringify({id:liveScene.id,title:liveScene.title,storyDetail:liveScene.storyDetail,visibleAction:liveScene.visibleAction,description:liveScene.description,prompt:liveScene.prompt,characters:liveScene.characters});
    if(liveFingerprint!==fingerprint)throw new Error('Scene '+(index+1)+' changed while dialogue was being generated. The stale result was not attached.');
    if(sceneIndex===resolvedIndex&&parseDialogueLines($('sceneDialogue').value,locale).length)throw new Error('Dialogue was added to scene '+(resolvedIndex+1)+' while generation was running; existing text was preserved.');
