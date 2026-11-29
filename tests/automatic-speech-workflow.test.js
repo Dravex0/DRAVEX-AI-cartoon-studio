@@ -354,3 +354,11 @@ test('preserves legacy dialogue whose language was never recorded', () => {
   assert.equal(result.voiceRequested, true);
   assert.deepEqual(result.scenesMissingDialogue, []);
 });
+
+test('requires exported voice cue language to match the active story language', () => {
+  const dialogue = [{ characterId: 'Fox', text: 'Hello there.' }];
+  const baseCue = { characterId: 'Fox', text: 'Hello there.', audioHash: hash, durationMs: 800 };
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [baseCue] }, 'en'), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'ru' }] }, 'en'), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'en' }] }, 'en'), true);
+});
