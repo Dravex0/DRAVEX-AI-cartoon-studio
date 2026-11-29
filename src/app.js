@@ -225,7 +225,9 @@ universalCapabilityRegistry.register({
    if(liveFingerprint!==fingerprint)throw new Error('Scene '+(index+1)+' changed while dialogue was being generated. The stale result was not attached.');
    if(sceneIndex===resolvedIndex&&parseDialogueLines($('sceneDialogue').value,locale).length)throw new Error('Dialogue was added to scene '+(resolvedIndex+1)+' while generation was running; existing text was preserved.');
    sceneMetadata[resolvedIndex]={...liveMeta,dialogue:generated.lines,voiceCues:[],voiceTimeline:null};
-   persistCurrentSceneDialogueToMetadata(locale);
+   // Persist a different scene's live editor, but never overwrite the generated lines
+   // with the still-empty editor when the generated scene is the active scene.
+   if(sceneIndex!==resolvedIndex)persistCurrentSceneDialogueToMetadata(locale);
    const saved=writeLocalStorage('dravex-cartoon-draft',JSON.stringify({
     idea:$('idea').value,character:$('character').value,style:$('style').value,canvasFormat:activeCanvasFormat,imageQuality:$('imageQuality').value,duration:$('duration').value,
     language:$('language').value,uiLanguage:uiLang,titles,descriptions,sceneMetadata,characterBible,sceneIndex
