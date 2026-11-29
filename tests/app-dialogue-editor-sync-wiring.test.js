@@ -37,3 +37,15 @@ test("standalone WebM export synchronizes dialogue and blocks stale or missing v
   assert.match(handler, /speechPlan\.scenesMissingVoice\.length/);
   assert.match(handler, /после изменения диалогов нет актуальных голосовых дорожек/);
 });
+
+
+test("generated dialogue is not overwritten by the still-empty active editor", () => {
+  const attach = app.indexOf("sceneMetadata[resolvedIndex]={...liveMeta,dialogue:generated.lines");
+  const conditionalPersist = app.indexOf("if(sceneIndex!==resolvedIndex)persistCurrentSceneDialogueToMetadata(locale);", attach);
+  const savedDraft = app.indexOf("const saved=writeLocalStorage('dravex-cartoon-draft'", attach);
+  assert.ok(attach >= 0 && conditionalPersist > attach && savedDraft > conditionalPersist,
+    "generated dialogue must be retained for the active scene while edits in another active scene are still persisted");
+  const between = app.slice(attach, savedDraft);
+  assert.equal((between.match(/persistCurrentSceneDialogueToMetadata\(locale\);/g) || []).length, 1);
+  assert.match(between, /if\(sceneIndex!==resolvedIndex\)persistCurrentSceneDialogueToMetadata\(locale\);/);
+});
