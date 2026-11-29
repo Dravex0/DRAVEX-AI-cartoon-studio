@@ -18,12 +18,18 @@ test("scene dialogue editor is synchronized before one-click speech planning", (
     "one-click film creation must read the current dialogue editor before deciding whether speech is required");
 });
 
-test("direct full-film provider action also synchronizes the active dialogue editor before speech planning", () => {
+test("direct full-film provider action synchronizes dialogue before planning and refreshes scene snapshots after preparation", () => {
   const handlerStart = app.indexOf("$('generateFullFilmComfy').addEventListener('click',async()=>{");
+  const initialSnapshot = app.indexOf("let scenes=titles.map", handlerStart);
   const sync = app.indexOf("persistCurrentSceneDialogueToMetadata(storyLanguage());", handlerStart);
   const plan = app.indexOf("const speechTasks=resolveAutomaticSpeechTasks({request:$('idea').value", handlerStart);
-  assert.ok(handlerStart >= 0 && sync > handlerStart && plan > sync,
-    "direct provider generation must not ignore unsaved dialogue in the active scene editor");
+  const preparation = app.indexOf("const speechPreparation=await runOptionalSpeechPreparation(", plan);
+  const refreshedSnapshot = app.indexOf("scenes=titles.map", preparation);
+  const productionContext = app.indexOf("buildSceneProductionContext(scenes", refreshedSnapshot);
+  assert.ok(handlerStart >= 0 && initialSnapshot > handlerStart && sync > initialSnapshot
+    && plan > sync && preparation > plan && refreshedSnapshot > preparation
+    && productionContext > refreshedSnapshot,
+    "the direct provider path must sync dialogue and rebuild its scene snapshot after dialogue/voice preparation");
 });
 
 test("standalone WebM export synchronizes dialogue and blocks stale or missing voice tracks", () => {
@@ -38,7 +44,6 @@ test("standalone WebM export synchronizes dialogue and blocks stale or missing v
   assert.match(handler, /после изменения диалогов нет актуальных голосовых дорожек/);
 });
 
-
 test("generated dialogue is not overwritten by the still-empty active editor", () => {
   const attach = app.indexOf("sceneMetadata[resolvedIndex]={...liveMeta,dialogue:generated.lines");
   const conditionalPersist = app.indexOf("if(sceneIndex!==resolvedIndex)persistCurrentSceneDialogueToMetadata(locale);", attach);
@@ -50,15 +55,15 @@ test("generated dialogue is not overwritten by the still-empty active editor", (
   assert.match(between, /if\(sceneIndex!==resolvedIndex\)persistCurrentSceneDialogueToMetadata\(locale\);/);
 });
 
-
 test("full-film export rejects orphaned or mismatched voice cues before recording", () => {
   assert.match(app, /voiceArtifactsMatchDialogue \} from ["']\.\/automatic-speech-workflow\.js["']/);
   const exportStart = app.indexOf("async function exportFilm");
   const validation = app.indexOf("voiceArtifactsMatchDialogue(meta)", exportStart);
+  const guardStart = app.lastIndexOf("const inconsistentVoiceScene", validation);
   const capture = app.indexOf("stream=canvas.captureStream(24)", exportStart);
-  assert.ok(exportStart >= 0 && validation > exportStart && capture > validation,
+  assert.ok(exportStart >= 0 && validation > guardStart && guardStart > exportStart && capture > validation,
     "voice cue consistency must be checked before opening the recorder stream");
-  const guard = app.slice(validation, capture);
-  assert.match(guard, /dialogue\.length>0\|\|cues\.length>0/);
+  const guard = app.slice(guardStart, capture);
+  assert.match(guard, /return \(dialogue\.length>0\|\|cues\.length>0\)&&!voiceArtifactsMatchDialogue\(meta\);/);
   assert.match(guard, /voice tracks that do not match its current dialogue/);
 });
