@@ -111,3 +111,13 @@ test("language-mismatched dialogue is routed through local regeneration before v
   const direct = app.slice(directStart, directStart + 9000);
   assert.match(direct, /selectScenesMissingDialogue\(sceneMetadata,storyLanguage\(\)\)/);
 });
+
+test("legacy comma-separated scene casts use the same normalization before and after asynchronous dialogue generation", () => {
+  const handlerStart = app.indexOf("id:'dialogue.generate'");
+  const handlerEnd = app.indexOf("id:'voice.generate'", handlerStart);
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
+  const handler = app.slice(handlerStart, handlerEnd);
+  assert.match(handler, /characters:normalizeSceneCast\\(meta\\.characters\\)/);
+  assert.match(handler, /characters:normalizeSceneCast\\(liveMeta\\.characters\\)/);
+  assert.doesNotMatch(handler, /characters:Array\\.isArray\\(liveMeta\\.characters\\)\\?liveMeta\\.characters:\\[\\]/);
+});
