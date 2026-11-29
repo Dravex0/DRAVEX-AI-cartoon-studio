@@ -311,3 +311,20 @@ test('ignores blank legacy dialogue rows when matching visible dialogue and voic
   };
   assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), true);
 });
+
+
+test('recognizes legacy comma-separated scene casts for automatic dialogue and voice planning', () => {
+  const scenes = [
+    { id: 'legacy-cast', characters: 'Fox, Bird', dialogue: [], voiceCues: [] },
+    { id: 'empty-cast', characters: '', dialogue: [], voiceCues: [] }
+  ];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox meets a bird in a quiet forest.',
+    scenes,
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['legacy-cast']);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
