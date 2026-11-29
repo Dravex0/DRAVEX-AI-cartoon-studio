@@ -98,3 +98,16 @@ test("legacy comma-separated scene casts reach automatic dialogue generation", (
   assert.match(handler, /normalizeSceneCast\(meta\?\.characters\)\.length>0/);
   assert.match(handler, /characters:normalizeSceneCast\(meta\.characters\)/);
 });
+
+
+test("language-mismatched dialogue is routed through local regeneration before voice synthesis", () => {
+  const handlerStart = app.indexOf("id:'dialogue.generate'");
+  const handlerEnd = app.indexOf("id:'voice.generate'", handlerStart);
+  const handler = app.slice(handlerStart, handlerEnd);
+  assert.match(handler, /selectScenesMissingDialogue\(\[sceneMetadata\[index\]\],locale\)/);
+  assert.match(handler, /selectScenesMissingDialogue\(sceneMetadata,locale\)/);
+  const directStart = app.indexOf("$('generateFullFilmComfy').addEventListener('click',async()=>{");
+  const directEnd = app.indexOf("$('", directStart + 5);
+  const direct = app.slice(directStart, directStart + 9000);
+  assert.match(direct, /selectScenesMissingDialogue\(sceneMetadata,storyLanguage\(\)\)/);
+});
