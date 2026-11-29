@@ -49,3 +49,16 @@ test("generated dialogue is not overwritten by the still-empty active editor", (
   assert.equal((between.match(/persistCurrentSceneDialogueToMetadata\(locale\);/g) || []).length, 1);
   assert.match(between, /if\(sceneIndex!==resolvedIndex\)persistCurrentSceneDialogueToMetadata\(locale\);/);
 });
+
+
+test("full-film export rejects orphaned or mismatched voice cues before recording", () => {
+  assert.match(app, /voiceArtifactsMatchDialogue \} from ["']\.\/automatic-speech-workflow\.js["']/);
+  const exportStart = app.indexOf("async function exportFilm");
+  const validation = app.indexOf("voiceArtifactsMatchDialogue(meta)", exportStart);
+  const capture = app.indexOf("stream=canvas.captureStream(24)", exportStart);
+  assert.ok(exportStart >= 0 && validation > exportStart && capture > validation,
+    "voice cue consistency must be checked before opening the recorder stream");
+  const guard = app.slice(validation, capture);
+  assert.match(guard, /dialogue\.length>0\|\|cues\.length>0/);
+  assert.match(guard, /voice tracks that do not match its current dialogue/);
+});
