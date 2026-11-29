@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation } from '../src/automatic-speech-workflow.js';
+import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation, voiceArtifactsMatchDialogue } from '../src/automatic-speech-workflow.js';
 import { findScenesWithMissingVoiceAudio } from '../src/voice-artifact-readiness.js';
 
 const hash = 'a'.repeat(64);
@@ -250,4 +250,28 @@ test('does not invoke speech preparation when dialogue and voice are not request
   });
   assert.deepEqual(result, { status: 'not-requested' });
   assert.equal(called, false);
+});
+
+
+test('rejects orphaned voice cues when dialogue is absent or has been cleared', () => {
+  const cue = { characterId: 'Fox', text: 'Hello', audioHash: hash, durationMs: 1200 };
+  assert.equal(voiceArtifactsMatchDialogue({ voiceCues: [cue] }), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue: [], voiceCues: [cue] }), false);
+  assert.equal(voiceArtifactsMatchDialogue({
+    dialogue: [{ characterId: 'Fox', text: 'Hello' }],
+    voiceCues: []
+  }), false);
+});
+
+test('accepts voice cues only when every dialogue line has a matching speaker and text', () => {
+  const dialogue = [
+    { characterId: 'Fox', text: 'Hello' },
+    { characterId: 'Bird', text: 'Hi' }
+  ];
+  const voiceCues = dialogue.map(line => ({ ...line, audioHash: hash, durationMs: 900 }));
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues }), true);
+  assert.equal(voiceArtifactsMatchDialogue({
+    dialogue,
+    voiceCues: [voiceCues[0], { ...voiceCues[1], text: 'Goodbye' }]
+  }), false);
 });
