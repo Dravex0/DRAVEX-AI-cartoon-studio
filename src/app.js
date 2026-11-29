@@ -3720,6 +3720,8 @@ $('generateFullFilmComfy').addEventListener('click',async()=>{
   }
   setFilmProgress(85,filmProgressText('Сцены готовы · сборка WebM','Scenes ready · assembling WebM'),filmProgressText('Все видеосцены созданы. Начинается запись итогового мультфильма.','All scene videos are ready. Final film recording is starting.'));
   status.textContent='Все '+report.total+' видеосцен готовы. Собираем итоговый мультфильм…'+persistenceNote;
+  // Re-read the active editor after long-running video generation; dialogue may have changed while clips were rendering.
+  persistCurrentSceneDialogueToMetadata(storyLanguage());
   const exportResult=await exportFilm({signal:controller.signal,requireAllVideos:true,download:true});
   if(exportResult?.status!=='completed')throw new Error(exportResult?.reason||'Final WebM export did not complete.');
  }catch(error){
