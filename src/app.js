@@ -197,7 +197,7 @@ universalCapabilityRegistry.register({
   const expectedSceneIds=new Set(sceneMetadata.map(meta=>String(meta?.id||'')));
   if(expectedSceneIds.size!==sceneMetadata.length||expectedSceneIds.has(''))throw new Error('Storyboard scenes need unique stable IDs before dialogue generation.');
   const targetScenes=targets.indices
-   .filter(index=>selectScenesMissingDialogue([sceneMetadata[index]]).length>0)
+   .filter(index=>selectScenesMissingDialogue([sceneMetadata[index]],locale).length>0)
    .map(index=>({sceneId:String(sceneMetadata[index]?.id||''),originalIndex:index}));
   if(!targetScenes.length)throw new Error('No scenes need generated dialogue. Existing dialogue was preserved.');
   if(targetScenes.some(target=>!target.sceneId)||new Set(targetScenes.map(target=>target.sceneId)).size!==targetScenes.length)throw new Error('Storyboard scenes need unique stable IDs before dialogue generation.');
@@ -238,7 +238,7 @@ universalCapabilityRegistry.register({
   if(targets.allScenes){
    const liveIds=sceneMetadata.map(meta=>String(meta?.id||''));
    if(liveIds.length!==expectedSceneIds.size||liveIds.some(id=>!expectedSceneIds.has(id)))throw new Error('The storyboard changed during all-scene dialogue generation. Completed scene dialogue was saved, but the batch must be reviewed.');
-   const missing=selectScenesMissingDialogue(sceneMetadata).map(item=>item.index+1);
+   const missing=selectScenesMissingDialogue(sceneMetadata,locale).map(item=>item.index+1);
    if(missing.length)throw new Error('Dialogue generation is incomplete for scene(s): '+missing.join(', ')+'.');
   }
   return {type:'scene-dialogue',sceneIds:completed.map(item=>item.sceneId),lineCount:completed.reduce((sum,item)=>sum+item.lineCount,0),scenes:completed.length,local:true,persistedInDraft:completed.every(item=>item.persistedInDraft)};
@@ -3527,7 +3527,7 @@ $('generateFullFilmComfy').addEventListener('click',async()=>{
   persistCurrentSceneDialogueToMetadata(storyLanguage());
   const speechTasks=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
   const needsDialogue=(speechTasks.dialogueRequested||speechTasks.voiceRequested)
-   &&selectScenesMissingDialogue(sceneMetadata).length>0;
+   &&selectScenesMissingDialogue(sceneMetadata,storyLanguage()).length>0;
   // Speech is an optional production layer. Missing consent or a local model must
   // not abort otherwise-valid video rendering; cancellation still stops the film.
   const speechPreparation=await runOptionalSpeechPreparation({
