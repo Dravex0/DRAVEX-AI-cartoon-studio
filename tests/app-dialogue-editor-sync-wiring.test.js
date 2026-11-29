@@ -121,3 +121,12 @@ test("legacy comma-separated scene casts use the same normalization before and a
   assert.match(handler, /characters:normalizeSceneCast\\(liveMeta\\.characters\\)/);
   assert.doesNotMatch(handler, /characters:Array\\.isArray\\(liveMeta\\.characters\\)\\?liveMeta\\.characters:\\[\\]/);
 });
+
+test("universal film composition synchronizes the active dialogue editor before WebM export", () => {
+  const capabilityStart = app.indexOf("universalCapabilityRegistry.register(createUniversalFilmCompositionCapability({");
+  const composeStart = app.indexOf("composeFilm:async(", capabilityStart);
+  const sync = app.indexOf("persistCurrentSceneDialogueToMetadata(storyLanguage());", composeStart);
+  const exportCall = app.indexOf("const result=await exportFilm({signal,requireAllVideos:true", composeStart);
+  assert.ok(capabilityStart >= 0 && composeStart > capabilityStart && sync > composeStart && exportCall > sync,
+    "the universal film-composition entry point must synchronize the visible dialogue before exporting");
+});
