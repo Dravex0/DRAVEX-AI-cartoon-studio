@@ -43,19 +43,46 @@ test("rejects invalid scene and dialogue inputs", () => {
   assert.throws(() => syncSceneDialogueDraft({ id: "scene-1" }, "Foxy: Hello"), /dialogueLines must be an array/);
 });
 
-
-test("preserves valid voice artifacts through the real dialogue editor format/parse round trip", () => {
+test("preserves legacy voice artifacts when editor speaker and text are unchanged but language metadata is absent", () => {
+  const legacyDialogue = [{ text: "Hello!", characterId: "Foxy" }];
   const scene = {
-    id: "scene-1",
-    dialogue,
+    id: "legacy-scene",
+    dialogue: legacyDialogue,
     voiceCues: cues,
     voiceTimeline: { tracks: cues }
   };
   const editorText = formatDialogueLines(scene.dialogue);
   const parsedEditorText = parseDialogueLines(editorText, "en");
   const result = syncSceneDialogueDraft(scene, parsedEditorText);
+
   assert.equal(editorText, "Foxy: Hello!");
-  assert.equal(result, scene);
+  assert.deepEqual(parsedEditorText, dialogue);
+  assert.equal(result, scene, "adding the parser's language field must not invalidate matching legacy audio");
   assert.equal(result.voiceCues, cues);
   assert.equal(result.voiceTimeline.tracks, cues);
+});
+
+test("compares the dialogue editor's visible meaning rather than object key order or surrounding whitespace", () => {
+  const legacyDialogue = [{ text: "  Hello!  ", characterId: "Foxy" }];
+  const scene = {
+    id: "legacy-scene",
+    dialogue: legacyDialogue,
+    voiceCues: cues,
+    voiceTimeline: { tracks: cues }
+  };
+  const result = syncSceneDialogueDraft(scene, [{ characterId: "Foxy", text: "Hello!", language: "en" }]);
+  assert.equal(result, scene);
+});
+
+test("maps a legacy line without a speaker to the editor's Narrator fallback without invalidating audio", () => {
+  const narratorCue = [{ cueId: "scene-1:narrator", characterId: "Narrator", text: "Hello!", audioHash: "b".repeat(64), durationMs: 500 }];
+  const scene = {
+    id: "legacy-narrator",
+    dialogue: [{ text: "Hello!" }],
+    voiceCues: narratorCue,
+    voiceTimeline: { tracks: narratorCue }
+  };
+  const parsed = parseDialogueLines(formatDialogueLines(scene.dialogue), "en");
+  assert.deepEqual(parsed, [{ characterId: "Narrator", text: "Hello!", language: "en" }]);
+  assert.equal(syncSceneDialogueDraft(scene, parsed), scene);
 });
