@@ -95,6 +95,11 @@ async function seedThreeToneDialogue(page) {
         description: descriptions[index],
         visibleAction: descriptions[index],
         durationSeconds: sceneSeconds,
+        dialogue: [{
+          characterId: 'Narrator',
+          text: 'Synthetic frequency test ' + tones[index],
+          language: 'en'
+        }],
         voiceCues: [{
           cueId: sceneId + ':tone',
           characterId: 'Narrator',
@@ -147,6 +152,7 @@ async function seedThreeToneDialogue(page) {
 
   await page.reload();
   await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  await expect(page.locator('#sceneDialogue')).toHaveValue('Narrator: Synthetic frequency test 440');
 }
 
 test('records all three synthetic dialogue tones in the exported WebM', async ({ page }) => {
