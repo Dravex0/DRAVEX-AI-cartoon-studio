@@ -88,3 +88,13 @@ test("an empty active dialogue editor is authoritative instead of falling back t
   assert.match(helper, /id&&id===currentSceneId\?String\(currentText\?\?'\'\):formatDialogueLines\(meta\.dialogue\)/);
   assert.doesNotMatch(helper, /String\(currentText\|\|''\)\.trim\(\)/);
 });
+
+
+test("legacy comma-separated scene casts reach automatic dialogue generation", () => {
+  const handlerStart = app.indexOf("id:'dialogue.generate'");
+  const handlerEnd = app.indexOf("id:'voice.generate'", handlerStart);
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
+  const handler = app.slice(handlerStart, handlerEnd);
+  assert.match(handler, /normalizeSceneCast\(meta\?\.characters\)\.length>0/);
+  assert.match(handler, /characters:normalizeSceneCast\(meta\.characters\)/);
+});
