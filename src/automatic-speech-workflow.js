@@ -7,7 +7,7 @@ function hasDialogue(scene) {
   );
 }
 
-function voiceArtifactsMatchDialogue(scene, language = null) {
+export function voiceArtifactsMatchDialogue(scene, language = null) {
   const dialogue = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
   const cues = Array.isArray(scene?.voiceCues) ? scene.voiceCues : [];
   if (!dialogue.length || cues.length !== dialogue.length) return false;
