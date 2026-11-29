@@ -58,13 +58,13 @@ test("generated dialogue is not overwritten by the still-empty active editor", (
 test("full-film export rejects orphaned or mismatched voice cues before recording", () => {
   assert.match(app, /voiceArtifactsMatchDialogue \} from ["']\.\/automatic-speech-workflow\.js["']/);
   const exportStart = app.indexOf("async function exportFilm");
-  const validation = app.indexOf("voiceArtifactsMatchDialogue(meta)", exportStart);
+  const validation = app.indexOf("voiceArtifactsMatchDialogue(meta,storyLanguage())", exportStart);
   const guardStart = app.lastIndexOf("const inconsistentVoiceScene", validation);
   const capture = app.indexOf("stream=canvas.captureStream(24)", exportStart);
   assert.ok(exportStart >= 0 && validation > guardStart && guardStart > exportStart && capture > validation,
     "voice cue consistency must be checked before opening the recorder stream");
   const guard = app.slice(guardStart, capture);
-  assert.match(guard, /return \(dialogue\.length>0\|\|cues\.length>0\)&&!voiceArtifactsMatchDialogue\(meta\);/);
+  assert.ok(guard.includes("return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta,storyLanguage());"));
   assert.match(guard, /voice tracks that do not match its current dialogue/);
 });
 
