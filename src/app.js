@@ -21,7 +21,7 @@ import { createUniversalRemoteVideoCapability } from "./universal-remote-video-c
 import { createUniversalFilmCompositionCapability } from "./universal-film-composition-capability.js";
 import { resolveUniversalSceneTarget } from "./universal-scene-target.js";
 import { resolveUniversalVoiceTargets } from "./universal-voice-target.js";
-import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation } from "./automatic-speech-workflow.js";
+import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation, voiceArtifactsMatchDialogue } from "./automatic-speech-workflow.js";
 import { findScenesWithMissingVoiceAudio } from "./voice-artifact-readiness.js";
 import { generateSceneDialogue, selectScenesMissingDialogue } from "./scene-dialogue-generator.js";
 import { generateImageWithHorde } from "./ai-horde-image-provider.js";
@@ -3836,6 +3836,21 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     $('status').textContent=message;
     if(filmProgressTracking){setFilmProgress($('fullFilmProgress').value,filmProgressText('Экспорт остановлен','Export stopped'),message);filmProgressTracking=false;}
     return {status:'failed',reason:message,missingCharacterAssetCount};
+  }
+  const inconsistentVoiceScene=timeline.segments.find(segment=>{
+    const meta=sceneMetadata[segment.sceneIndex]||{};
+    const dialogue=Array.isArray(meta.dialogue)?meta.dialogue:[];
+    const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+    return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta);
+  });
+  if(inconsistentVoiceScene){
+    const sceneNumber=inconsistentVoiceScene.sceneIndex+1;
+    const message=uiLang==='ru'
+      ?'Экспорт остановлен: голосовые дорожки сцены '+sceneNumber+' не соответствуют текущим репликам. Обнови реплики и заново создай озвучку.'
+      :'Export stopped: scene '+sceneNumber+' has voice tracks that do not match its current dialogue. Update the dialogue and regenerate its voices before exporting.';
+    $('status').textContent=message;
+    if(filmProgressTracking){setFilmProgress($('fullFilmProgress').value,filmProgressText('Экспорт остановлен','Export stopped'),message);filmProgressTracking=false;}
+    return {status:'failed',reason:message,sceneIndex:inconsistentVoiceScene.sceneIndex};
   }
   button.disabled=true;
   $('audioFile').disabled=true;
