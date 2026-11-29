@@ -3844,7 +3844,7 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     const meta=sceneMetadata[segment.sceneIndex]||{};
     const dialogue=Array.isArray(meta.dialogue)?meta.dialogue:[];
     const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
-    return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta);
+    return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta,storyLanguage());
   });
   if(inconsistentVoiceScene){
     const sceneNumber=inconsistentVoiceScene.sceneIndex+1;
