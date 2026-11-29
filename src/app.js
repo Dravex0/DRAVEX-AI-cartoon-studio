@@ -280,6 +280,7 @@ universalCapabilityRegistry.register(createUniversalRemoteVideoCapability({
 universalCapabilityRegistry.register(createUniversalFilmCompositionCapability({
  getSceneReport:()=>buildSceneMediaReport(sceneMetadata,new Set([...sceneVideoCache].filter(([,entry])=>isSceneVideoDecoded(entry?.video)).map(([key])=>key))),
  composeFilm:async({signal,reportProgress,sceneCount})=>{
+  persistCurrentSceneDialogueToMetadata(storyLanguage());
   const result=await exportFilm({signal,requireAllVideos:true,download:true,onProgress:detail=>reportProgress?.(detail?.phase==='recording'?'Recording final film: '+detail.percent+'%':detail?.phase==='scene'?'Composing scene '+(detail.sceneIndex+1)+' / '+detail.sceneCount:String(detail||''))});
   if(result?.status!=='completed')throw new Error(result?.reason||'Full-film WebM composition did not complete.');
   if(result.sceneCount!==sceneCount)throw new Error('The number of exported scenes changed during full-film composition.');
