@@ -140,3 +140,14 @@ test("Apply Scene uses semantic dialogue comparison so formatting-only edits pre
   assert.ok(handler.includes("...dialogueScene,title,description,characters"));
   assert.ok(!handler.includes("dialogueChanged=previousDialogue!==nextDialogue"));
 });
+
+test("direct full-film generation re-synchronizes dialogue after scene rendering and before final export", () => {
+  const start = app.indexOf("$('generateFullFilmComfy').addEventListener('click',async()=>{");
+  const end = app.indexOf("$('play').onclick=()=>", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = app.slice(start, end);
+  const finalExport = handler.indexOf("const exportResult=await exportFilm({signal:controller.signal,requireAllVideos:true,download:true});");
+  const finalSync = handler.lastIndexOf("persistCurrentSceneDialogueToMetadata(storyLanguage());", finalExport);
+  assert.ok(finalSync > handler.indexOf("const report=await generateStoryboardVideos(") && finalExport > finalSync,
+    "dialogue edits made while scene videos render must be synchronized before the final WebM export");
+});
