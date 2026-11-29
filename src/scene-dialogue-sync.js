@@ -1,8 +1,20 @@
+const clean = value => String(value ?? "").trim();
+
+function comparableDialogue(lines) {
+  return lines
+    .filter(line => line && typeof line === "object" && !Array.isArray(line) && clean(line.text))
+    .slice(0, 30)
+    .map(line => ({
+      characterId: clean(line.characterId) || "Narrator",
+      text: clean(line.text)
+    }));
+}
+
 /**
  * Synchronize the editable scene-dialogue field with storyboard metadata.
- * Any text change invalidates previously generated voice cues so an export
- * cannot silently pair new dialogue text with old audio. Clearing the editor
- * also removes orphaned voice artifacts.
+ * Compare the visible editor meaning (speaker + text), not object key order or
+ * optional legacy language metadata. The speech planner separately validates
+ * each voice cue against the active story language.
  */
 export function syncSceneDialogueDraft(scene, dialogueLines) {
   if (!scene || typeof scene !== "object" || Array.isArray(scene)) {
@@ -13,10 +25,12 @@ export function syncSceneDialogueDraft(scene, dialogueLines) {
   }
 
   const previousLines = Array.isArray(scene.dialogue) ? scene.dialogue : [];
-  const dialogueChanged = JSON.stringify(previousLines) !== JSON.stringify(dialogueLines);
+  const previousComparable = comparableDialogue(previousLines);
+  const nextComparable = comparableDialogue(dialogueLines);
+  const dialogueChanged = JSON.stringify(previousComparable) !== JSON.stringify(nextComparable);
   const hasVoiceCues = Array.isArray(scene.voiceCues) && scene.voiceCues.length > 0;
   const hasVoiceTimeline = scene.voiceTimeline != null;
-  const orphanedVoice = dialogueLines.length === 0 && (hasVoiceCues || hasVoiceTimeline);
+  const orphanedVoice = nextComparable.length === 0 && (hasVoiceCues || hasVoiceTimeline);
 
   if (!dialogueChanged && !orphanedVoice) return scene;
 
