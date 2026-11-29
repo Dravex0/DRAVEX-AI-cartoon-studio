@@ -80,3 +80,11 @@ test("manual scene voice generation synchronizes the active editor and rejects a
     "manual voice generation must persist edits, honor an empty editor, and reject a scene with no dialogue before loading audio");
   assert.match(app.slice(emptyGuard, engine), /Add dialogue to the selected scene before generating voices/);
 });
+
+test("an empty active dialogue editor is authoritative instead of falling back to stale metadata", () => {
+  const helperStart = app.indexOf("function sceneDialogueLinesAt(");
+  const helperEnd = app.indexOf("\n}", helperStart);
+  const helper = app.slice(helperStart, helperEnd);
+  assert.match(helper, /id&&id===currentSceneId\?String\(currentText\?\?'\'\):formatDialogueLines\(meta\.dialogue\)/);
+  assert.doesNotMatch(helper, /String\(currentText\|\|''\)\.trim\(\)/);
+});
