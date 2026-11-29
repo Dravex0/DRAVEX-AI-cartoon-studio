@@ -130,3 +130,13 @@ test("universal film composition synchronizes the active dialogue editor before 
   assert.ok(capabilityStart >= 0 && composeStart > capabilityStart && sync > composeStart && exportCall > sync,
     "the universal film-composition entry point must synchronize the visible dialogue before exporting");
 });
+
+test("Apply Scene uses semantic dialogue comparison so formatting-only edits preserve matching voice artifacts", () => {
+  const start = app.indexOf("$('applyScene').onclick=()=>{");
+  const end = app.indexOf("$('addScene').onclick=()=>{", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = app.slice(start, end);
+  assert.ok(handler.includes("const dialogueScene=syncSceneDialogueDraft(sceneMetadata[sceneIndex]||{},parseDialogueLines($('sceneDialogue').value,storyLanguage()));"));
+  assert.ok(handler.includes("...dialogueScene,title,description,characters"));
+  assert.ok(!handler.includes("dialogueChanged=previousDialogue!==nextDialogue"));
+});
