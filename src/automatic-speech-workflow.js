@@ -13,8 +13,15 @@ function normalizeDialogueLines(scene) {
     }));
 }
 
-function hasDialogue(scene) {
-  return normalizeDialogueLines(scene).length > 0;
+function hasDialogue(scene, language = null) {
+  const lines = normalizeDialogueLines(scene);
+  if (!lines.length) return false;
+  const expectedLanguage = clean(language).toLowerCase();
+  if (!expectedLanguage) return true;
+  const sourceLines = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
+  return !sourceLines.some(line => clean(line?.text)
+    && clean(line?.language)
+    && clean(line.language).toLowerCase() !== expectedLanguage);
 }
 
 export function voiceArtifactsMatchDialogue(scene, language = null) {
@@ -46,12 +53,15 @@ export function resolveAutomaticSpeechTasks({ request = '', scenes = [], languag
   const list = Array.isArray(scenes) ? scenes : [];
   const hasAssignedCharacters = scene => normalizeSceneCast(scene?.characters).length > 0;
   const automaticCharacterDialogue = !explicitDialogueRequest && list.some(hasAssignedCharacters);
-  const dialogueRequested = explicitDialogueRequest || automaticCharacterDialogue;
-  const storyboardContainsDialogue = list.some(hasDialogue);
+  const storyboardContainsDialogue = list.some(scene => hasDialogue(scene));
+  const dialogueLanguageMismatch = Boolean(clean(language))
+    && list.some(scene => hasDialogue(scene) && !hasDialogue(scene, language));
+  const dialogueRequested = explicitDialogueRequest || automaticCharacterDialogue || dialogueLanguageMismatch;
   const voiceRequested = explicitVoiceRequest || storyboardContainsDialogue || automaticCharacterDialogue;
   const scenesMissingDialogue = dialogueRequested
     ? list.map((scene, index) => ({ scene, index }))
-      .filter(item => !hasDialogue(item.scene) && (explicitDialogueRequest || hasAssignedCharacters(item.scene)))
+      .filter(item => !hasDialogue(item.scene, language)
+        && (explicitDialogueRequest || hasAssignedCharacters(item.scene) || hasDialogue(item.scene)))
     : [];
   const scenesMissingVoice = voiceRequested
     ? list.map((scene, index) => ({ scene, index }))
