@@ -1,3 +1,5 @@
+import { normalizeSceneCast } from './scene-cast.js';
+
 const clean = (value, max = 2000) => String(value ?? '').trim().slice(0, max);
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -37,9 +39,7 @@ const LANGUAGE_NAMES = { en: 'English', ru: 'Russian', uk: 'Ukrainian', es: 'Spa
 export function buildSceneDialoguePrompt({ scene, language = 'en', request = '', characterBible = [] } = {}) {
   if (!isRecord(scene) || !clean(scene.id, 120)) throw new TypeError('A scene with a stable ID is required.');
   const locale = Object.hasOwn(LANGUAGE_NAMES, language) ? language : 'en';
-  const characters = Array.isArray(scene.characters)
-    ? scene.characters.map(value => clean(value, 120)).filter(Boolean).slice(0, 12)
-    : [];
+  const characters = normalizeSceneCast(scene.characters).map(value => clean(value, 120)).filter(Boolean).slice(0, 12);
   const source = {
     sceneId: clean(scene.id, 120),
     title: clean(scene.title, 200),
@@ -74,7 +74,7 @@ export function parseSceneDialogueResponse(response, scene, language = 'en') {
   if (!Array.isArray(parsed.lines) || parsed.lines.length < 1 || parsed.lines.length > 2) {
     return { ok: false, reason: 'invalid-line-count' };
   }
-  const allowed = new Set((Array.isArray(scene.characters) ? scene.characters : [])
+  const allowed = new Set(normalizeSceneCast(scene.characters)
     .map(value => clean(value, 120).toLowerCase()).filter(Boolean));
   allowed.add('narrator');
   const locale = Object.hasOwn(LANGUAGE_NAMES, language) ? language : 'en';
