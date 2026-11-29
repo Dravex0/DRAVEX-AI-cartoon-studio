@@ -328,3 +328,29 @@ test('recognizes legacy comma-separated scene casts for automatic dialogue and v
   assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['legacy-cast']);
   assert.deepEqual(result.scenesMissingVoice, []);
 });
+
+
+test('regenerates explicitly tagged dialogue when the selected story language changes', () => {
+  const scenes = [{
+    id: 'translated-scene',
+    dialogue: [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }],
+    voiceCues: [{ characterId: 'Fox', text: 'Hello there.', language: 'en', audioHash: hash, durationMs: 700 }]
+  }];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox walks through a forest.',
+    scenes,
+    language: 'ru'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, [{ scene: scenes[0], index: 0 }]);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'translated-scene', index: 0 }]);
+});
+
+test('preserves legacy dialogue whose language was never recorded', () => {
+  const scenes = [{ id: 'legacy-language', dialogue: [{ characterId: 'Fox', text: 'Hello there.' }], voiceCues: [] }];
+  const result = resolveAutomaticSpeechTasks({ request: 'A fox walks through a forest.', scenes, language: 'ru' });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+});
