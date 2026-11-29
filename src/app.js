@@ -1887,7 +1887,7 @@ function isLocalSceneVoiceEngineLoaded(){
 function sceneDialogueLinesAt(index,locale=storyLanguage(),currentText=$('sceneDialogue').value,currentSceneId=String(sceneMetadata[sceneIndex]?.id||'')){
  const meta=sceneMetadata[index]||{};
  const id=String(meta.id||'');
- const source=id&&id===currentSceneId&&String(currentText||'').trim()?currentText:formatDialogueLines(meta.dialogue);
+ const source=id&&id===currentSceneId?String(currentText??''):formatDialogueLines(meta.dialogue);
  return parseDialogueLines(source,locale);
 }
 
