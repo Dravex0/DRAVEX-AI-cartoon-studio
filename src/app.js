@@ -179,8 +179,7 @@ universalCapabilityRegistry.register({
  run:async({plan,step,signal,reportProgress})=>{
   const sourceRequest=String(plan?.sourceRequest||'');
   const explicitSpeechRequest=/(dialogue|speech|spoken|voice|voiceover|narrat|script|реплик|диалог|голос|озвуч|текст)/i.test(sourceRequest);
-  const hasAssignedCast=sceneMetadata.some(meta=>Array.isArray(meta?.characters)
-   &&meta.characters.some(character=>typeof character==='string'&&character.trim()));
+  const hasAssignedCast=sceneMetadata.some(meta=>normalizeSceneCast(meta?.characters).length>0);
   if(!sourceRequest.trim()||(!explicitSpeechRequest&&!hasAssignedCast)){
    const error=new Error('Dialogue generation requires a non-empty story request and either an explicit speech request or assigned storyboard characters.');
    error.code='CAPABILITY_REQUEST_MISMATCH';
@@ -211,7 +210,7 @@ universalCapabilityRegistry.register({
    const meta=sceneMetadata[index];
    const sceneId=String(meta?.id||'');
    if(!sceneId)throw new Error('Scene '+(index+1)+' has no stable ID.');
-   const scene={...meta,title:titles[index]||meta.title||'',description:descriptions[index]||meta.description||'',characters:Array.isArray(meta.characters)?meta.characters:[]};
+   const scene={...meta,title:titles[index]||meta.title||'',description:descriptions[index]||meta.description||'',characters:normalizeSceneCast(meta.characters)};
    const fingerprint=JSON.stringify({id:scene.id,title:scene.title,storyDetail:scene.storyDetail,visibleAction:scene.visibleAction,description:scene.description,prompt:scene.prompt,characters:scene.characters});
    reportProgress?.('Writing dialogue for scene '+(index+1)+' / '+targets.indices.length);
    const generated=await generateSceneDialogue({runtime:localTextRuntime,scene,language:locale,request:plan.sourceRequest,characterBible,signal});
