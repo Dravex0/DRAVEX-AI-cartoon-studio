@@ -1922,6 +1922,7 @@ async function generateSceneVoicesForCurrentScene({signal,onProgress=()=>{},step
  }
  if(!targetIndices.length)throw new Error(voiceText('Нет сцен для озвучивания.','There are no scenes to voice.'));
  const targets=targetIndices.map(index=>({sceneId:String(sceneMetadata[index]?.id||''),dialogue:sceneDialogueLinesAt(index,locale,currentDialogueText,currentSceneId)}));
+ if(targets.some(target=>!target.dialogue.length))throw new Error(voiceText('Добавь реплики в выбранную сцену перед озвучиванием.','Add dialogue to the selected scene before generating voices.'));
  const engine=getSceneVoiceEngine();
  if(!engine.status.loaded||engine.status.locale!==locale)throw new Error(voiceText('Сначала загрузи модель для выбранного языка.','Load the model for the selected language first.'));
  if(signal?.aborted)throw new DOMException('Voice generation was cancelled.','AbortError');
