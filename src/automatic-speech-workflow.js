@@ -1,3 +1,5 @@
+import { normalizeSceneCast } from './scene-cast.js';
+
 const clean = value => String(value ?? '').trim();
 const hashPattern = /^[a-f0-9]{64}$/i;
 
@@ -42,8 +44,7 @@ export function resolveAutomaticSpeechTasks({ request = '', scenes = [], languag
   const explicitDialogueRequest = /lip.?sync|mouth.?sync|синхрон.{0,12}губ|губ.{0,12}синхрон|dialogue|spoken|speech|voice.?over|narrat|script|talking|speak|реплик|диалог|голос|озвуч|говор|разговор|реч|диктор|закадр|діалог|розмов|мовлен|реплік|dialogo|diálogo|conversacion|conversación|hablar|hablando/iu.test(speechSource);
   const explicitVoiceRequest = /lip.?sync|mouth.?sync|синхрон.{0,12}губ|губ.{0,12}синхрон|voice|spoken|speech|voice.?over|narrat|talking|speak|озвуч|голос|реч|говор|диктор|закадр|звук|озвуч|голос|мовлен|voz|voces|locucion|locución|narracion|narración|hablar|hablando/iu.test(speechSource);
   const list = Array.isArray(scenes) ? scenes : [];
-  const hasAssignedCharacters = scene => Array.isArray(scene?.characters)
-    && scene.characters.some(character => typeof character === 'string' && clean(character));
+  const hasAssignedCharacters = scene => normalizeSceneCast(scene?.characters).length > 0;
   const automaticCharacterDialogue = !explicitDialogueRequest && list.some(hasAssignedCharacters);
   const dialogueRequested = explicitDialogueRequest || automaticCharacterDialogue;
   const storyboardContainsDialogue = list.some(hasDialogue);
