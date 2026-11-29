@@ -95,3 +95,15 @@ test('uses legacy comma-separated scene casts in dialogue prompts and speaker va
   assert.equal(result.ok, true);
   assert.equal(result.lines[0].characterId, 'Bird');
 });
+
+
+test('selects explicitly tagged dialogue from another language for regeneration', () => {
+  const scenes = [
+    { id: 'english', dialogue: [{ characterId: 'Mira', text: 'Hello.', language: 'en' }] },
+    { id: 'russian', dialogue: [{ characterId: 'Mira', text: 'Привет.', language: 'ru' }] },
+    { id: 'legacy', dialogue: [{ characterId: 'Mira', text: 'Hello.' }] },
+    { id: 'empty', dialogue: [] }
+  ];
+  assert.deepEqual(selectScenesMissingDialogue(scenes, 'ru').map(item => item.scene.id), ['english', 'empty']);
+  assert.deepEqual(selectScenesMissingDialogue(scenes).map(item => item.scene.id), ['empty']);
+});
