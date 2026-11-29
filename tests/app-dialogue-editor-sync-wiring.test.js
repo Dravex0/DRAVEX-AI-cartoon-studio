@@ -67,3 +67,12 @@ test("full-film export rejects orphaned or mismatched voice cues before recordin
   assert.match(guard, /return \(dialogue\.length>0\|\|cues\.length>0\)&&!voiceArtifactsMatchDialogue\(meta\);/);
   assert.match(guard, /voice tracks that do not match its current dialogue/);
 });
+
+test("manual scene voice generation synchronizes the active editor before reading dialogue targets", () => {
+  const voiceStart = app.indexOf("async function generateSceneVoicesForCurrentScene");
+  const sync = app.indexOf("persistCurrentSceneDialogueToMetadata(locale);", voiceStart);
+  const currentText = app.indexOf("const currentDialogueText=$('sceneDialogue').value;", voiceStart);
+  const targetResolution = app.indexOf("resolveUniversalVoiceTargets(step,sceneMetadata,sceneIndex)", voiceStart);
+  assert.ok(voiceStart >= 0 && sync > voiceStart && currentText > sync && targetResolution > currentText,
+    "manual voice generation must persist edits and intentional clears before resolving scene dialogue");
+});
