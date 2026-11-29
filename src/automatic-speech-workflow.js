@@ -26,6 +26,11 @@ function hasDialogue(scene, language = null) {
 
 export function voiceArtifactsMatchDialogue(scene, language = null) {
   const dialogue = normalizeDialogueLines(scene);
+  const sourceLines = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
+  const expectedLanguage = clean(language).toLowerCase();
+  if (expectedLanguage && sourceLines.some(line => clean(line?.text)
+      && clean(line?.language)
+      && clean(line.language).toLowerCase() !== expectedLanguage)) return false;
   const cues = Array.isArray(scene?.voiceCues) ? scene.voiceCues : [];
   if (!dialogue.length || cues.length !== dialogue.length) return false;
   return dialogue.every((line, index) => {
@@ -33,7 +38,7 @@ export function voiceArtifactsMatchDialogue(scene, language = null) {
     const cueSpeaker = clean(cue?.characterId || cue?.characterName) || 'Narrator';
     return clean(cue?.text) === line.text
       && cueSpeaker === line.characterId
-      && (!language || clean(cue?.language) === clean(language))
+      && (!expectedLanguage || clean(cue?.language).toLowerCase() === expectedLanguage)
       && hashPattern.test(clean(cue?.audioHash))
       && Number.isFinite(Number(cue?.durationMs))
       && Number(cue.durationMs) > 0;
