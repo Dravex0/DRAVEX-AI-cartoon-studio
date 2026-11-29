@@ -155,6 +155,24 @@ async function seedThreeToneDialogue(page) {
   await expect(page.locator('#sceneDialogue')).toHaveValue('Narrator: Synthetic frequency test 440');
 }
 
+test('blocks export when a saved voice cue has no matching dialogue', async ({ page }) => {
+  await seedThreeToneDialogue(page);
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('dravex-cartoon-draft') || 'null');
+    if (!draft?.sceneMetadata?.[1]) throw new Error('The second scene fixture is missing.');
+    draft.sceneMetadata[1].dialogue = [];
+    localStorage.setItem('dravex-cartoon-draft', JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await page.locator('#export').click();
+  await expect(page.locator('#status')).toContainText('scene 2 has voice tracks that do not match its current dialogue');
+  await expect(page.locator('#finalFilmResult')).toBeHidden();
+  expect(downloads).toHaveLength(0);
+});
+
 test('records all three synthetic dialogue tones in the exported WebM', async ({ page }) => {
   test.setTimeout(60_000);
   const pageErrors = [];
