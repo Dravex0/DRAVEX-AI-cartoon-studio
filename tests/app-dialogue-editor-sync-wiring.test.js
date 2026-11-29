@@ -117,9 +117,9 @@ test("legacy comma-separated scene casts use the same normalization before and a
   const handlerEnd = app.indexOf("id:'voice.generate'", handlerStart);
   assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
   const handler = app.slice(handlerStart, handlerEnd);
-  assert.match(handler, /characters:normalizeSceneCast\\(meta\\.characters\\)/);
-  assert.match(handler, /characters:normalizeSceneCast\\(liveMeta\\.characters\\)/);
-  assert.doesNotMatch(handler, /characters:Array\\.isArray\\(liveMeta\\.characters\\)\\?liveMeta\\.characters:\\[\\]/);
+  assert.ok(handler.includes("characters:normalizeSceneCast(meta.characters)"));
+  assert.ok(handler.includes("characters:normalizeSceneCast(liveMeta.characters)"));
+  assert.ok(!handler.includes("characters:Array.isArray(liveMeta.characters)?liveMeta.characters:[]"));
 });
 
 test("universal film composition synchronizes the active dialogue editor before WebM export", () => {
