@@ -1,20 +1,29 @@
 const clean = value => String(value ?? '').trim();
 const hashPattern = /^[a-f0-9]{64}$/i;
 
+function normalizeDialogueLines(scene) {
+  return (Array.isArray(scene?.dialogue) ? scene.dialogue : [])
+    .filter(line => line && typeof line === 'object' && !Array.isArray(line) && clean(line.text))
+    .slice(0, 30)
+    .map(line => ({
+      characterId: clean(line.characterId) || 'Narrator',
+      text: clean(line.text)
+    }));
+}
+
 function hasDialogue(scene) {
-  return Array.isArray(scene?.dialogue) && scene.dialogue.some(line =>
-    clean(line?.text) && clean(line?.characterId)
-  );
+  return normalizeDialogueLines(scene).length > 0;
 }
 
 export function voiceArtifactsMatchDialogue(scene, language = null) {
-  const dialogue = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
+  const dialogue = normalizeDialogueLines(scene);
   const cues = Array.isArray(scene?.voiceCues) ? scene.voiceCues : [];
   if (!dialogue.length || cues.length !== dialogue.length) return false;
   return dialogue.every((line, index) => {
     const cue = cues[index];
-    return clean(cue?.text) === clean(line?.text)
-      && clean(cue?.characterId) === clean(line?.characterId)
+    const cueSpeaker = clean(cue?.characterId || cue?.characterName) || 'Narrator';
+    return clean(cue?.text) === line.text
+      && cueSpeaker === line.characterId
       && (!language || clean(cue?.language) === clean(language))
       && hashPattern.test(clean(cue?.audioHash))
       && Number.isFinite(Number(cue?.durationMs))
@@ -24,8 +33,8 @@ export function voiceArtifactsMatchDialogue(scene, language = null) {
 
 /**
  * Respect explicit speech requests and automatically synthesize any dialogue
- * already present in the storyboard. Existing matching voice artifacts remain
- * untouched, so ordinary visual-only stories do not acquire unwanted audio.
+ * already present in the storyboard. Legacy lines without a speaker use the
+ * same Narrator fallback as the editor and voice-timeline builder.
  */
 export function resolveAutomaticSpeechTasks({ request = '', scenes = [], language = null } = {}) {
   const source = clean(request).toLocaleLowerCase();
