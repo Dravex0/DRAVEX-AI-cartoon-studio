@@ -406,6 +406,7 @@ test('negative voice instructions are not mistaken for positive voice requests',
   for (const request of [
     'A fox walks through the forest with no voice-over.',
     'Лисёнок идёт по лесу без озвучки.',
+    'Лисёнок идёт по лесу без голосов.',
     'Лисеня йде лісом без голосів.',
     'Un zorro camina por el bosque sin voces.'
   ]) {
