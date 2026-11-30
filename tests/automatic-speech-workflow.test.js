@@ -372,3 +372,49 @@ test('rejects voice cues when dialogue text is explicitly tagged for another lan
   assert.equal(voiceArtifactsMatchDialogue(scene, 'ru'), false);
   assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), false);
 });
+
+test('explicit no-dialogue prompts suppress automatic dialogue and voice for cast scenes', () => {
+  const scenes = [{ id: 'silent-scene', characters: ['Fox', 'Bird'], dialogue: [], voiceCues: [] }];
+  for (const request of [
+    'A fox explores a forest. No dialogue or spoken lines.',
+    'A silent cartoon about a fox and a bird.',
+    'Создай мультфильм без диалогов и реплик.',
+    'Створи мультфільм без діалогів і реплік.',
+    'Crea una animación sin diálogos ni palabras.'
+  ]) {
+    const result = resolveAutomaticSpeechTasks({ request, scenes, language: 'en' });
+    assert.equal(result.dialogueRequested, false, request);
+    assert.equal(result.voiceRequested, false, request);
+    assert.deepEqual(result.scenesMissingDialogue, [], request);
+    assert.deepEqual(result.scenesMissingVoice, [], request);
+  }
+});
+
+test('explicit no-voice prompts can retain requested written dialogue without synthesizing voices', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Add short dialogue captions for the fox, but no character voices.',
+    scenes: [{ id: 'caption-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['caption-scene']);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
+
+test('negative voice instructions are not mistaken for positive voice requests', () => {
+  for (const request of [
+    'A fox walks through the forest with no voice-over.',
+    'Лисёнок идёт по лесу без озвучки.',
+    'Лисеня йде лісом без голосів.',
+    'Un zorro camina por el bosque sin voces.'
+  ]) {
+    const result = resolveAutomaticSpeechTasks({
+      request,
+      scenes: [{ id: 'no-voice-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+      language: 'en'
+    });
+    assert.equal(result.voiceRequested, false, request);
+  }
+});
+
