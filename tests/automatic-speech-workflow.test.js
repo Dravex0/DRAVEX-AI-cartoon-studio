@@ -414,7 +414,18 @@ test('negative voice instructions are not mistaken for positive voice requests',
       scenes: [{ id: 'no-voice-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
       language: 'en'
     });
+    assert.equal(result.dialogueRequested, false, request);
     assert.equal(result.voiceRequested, false, request);
   }
+});
+
+test('does not confuse a request to omit sound effects with a request to omit character voices', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Add dialogue and character voices, but no sound effects or background music.',
+    scenes: [{ id: 'spoken-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
 });
 
