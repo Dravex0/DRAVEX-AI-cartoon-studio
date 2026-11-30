@@ -53,20 +53,20 @@ export function voiceArtifactsMatchDialogue(scene, language = null) {
 export function resolveAutomaticSpeechTasks({ request = '', scenes = [], language = null } = {}) {
   const source = clean(request).toLocaleLowerCase();
   const explicitNoDialogueRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add)\s+(?:(?:any|spoken|character|extra)\s+)*(?:dialogue|dialogs?|speech|spoken\s+lines?|conversation|conversations|talking)\b|\b(?:silent|wordless|mute)\s+(?:cartoon|film|movie|animation)\b|без\s+(?:(?:любых|устных|персонажных)\s+)*(?:диалог(?:а|ов)?|реплик|речи|разговор(?:ов)?|слов)|не\s+(?:добавляй|добавлять|создавай|создавать)\s+(?:никаких\s+)?(?:диалог(?:ов|и)?|реплик|речи|разговор(?:ов)?|слов)|без\s+(?:діалог(?:ів|у)?|реплік|мовлення|розмов|слів)|не\s+(?:додавай|додавати|створюй|створювати)\s+(?:жодних\s+)?(?:діалог(?:ів|и)?|реплік|мовлення|розмов|слів)|sin\s+(?:di[aá]logos?|habla|palabras)|\b(?:pel[ií]cula|animaci[oó]n)\s+muda)/iu.test(source);
-  const explicitNoVoiceRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\s+(?:(?:any|character|spoken)\s+)*(?:voice(?:[\s-]?over)?s?|narration|audio|sound)\b|без\s+(?:(?:голосової|голосового|звукової|звукового)\s+)?(?:озвуч(?:ки|ення|ування)|голос(?:ів|а)?|звуку)|не\s+(?:додавай|додавати|створюй|створювати)\s+(?:озвуч(?:ку|ення)|голос(?:и|ів)?|звук)|sin\s+(?:voz|voces|locuci[oó]n|sonido))/iu.test(source);
+  const explicitNoVoiceRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\s+(?:(?:any|character|spoken)\s+)*(?:voice(?:[\s-]?over)?s?|narration)\b|без\s+(?:(?:голосової|голосового)\s+)?(?:озвуч(?:ки|ення|ування)|голос(?:ів|а)?)|не\s+(?:додавай|додавати|створюй|створювати)\s+(?:озвуч(?:ку|ення)|голос(?:и|ів)?)|sin\s+(?:voz|voces|locuci[oó]n))/iu.test(source);
   // Remove negative instructions before looking for positive speech keywords;
   // otherwise phrases such as "no dialogue" are mistaken for a request to add it.
   const speechSource = source
     .replace(/\bspeech\s+bubbles?\b/giu, '')
     .replace(/\b(?:no|without|avoid|skip|omit|don't add|do not add)\b[^.!?;]{0,70}\b(?:dialogue|dialogs?|speech|spoken\s+lines?|conversation|conversations|talking)\b/giu, '')
-    .replace(/\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\b[^.!?;]{0,70}\b(?:voice(?:[\s-]?over)?s?|narration|audio|sound)\b/giu, '')
+    .replace(/\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\b[^.!?;]{0,70}\b(?:voice(?:[\s-]?over)?s?|narration)\b/giu, '')
     .replace(/без\s+[^.!?;]{0,70}(?:диалог(?:а|ов)?|реплик|речи|разговор(?:ов)?|слов|діалог(?:ів|у)?|мовлення|розмов|слів|озвуч(?:ки|ення|ування)|голос(?:ів|а)?|звуку)/giu, '')
     .replace(/sin\s+[^.!?;]{0,70}(?:di[aá]logos?|habla|palabras|voz|voces|locuci[oó]n|sonido)/giu, '');
   const explicitDialogueRequest = /lip.?sync|mouth.?sync|синхрон.{0,12}губ|губ.{0,12}синхрон|dialogue|spoken|speech|voice.?over|narrat|script|talking|speak|реплик|диалог|голос|озвуч|говор|разговор|реч|диктор|закадр|діалог|розмов|мовлен|реплік|dialogo|diálogo|conversacion|conversación|hablar|hablando/iu.test(speechSource);
   const explicitVoiceRequest = /lip.?sync|mouth.?sync|синхрон.{0,12}губ|губ.{0,12}синхрон|voice|spoken|speech|voice.?over|narrat|talking|speak|озвуч|голос|реч|говор|диктор|закадр|звук|озвуч|голос|мовлен|voz|voces|locucion|locución|narracion|narración|hablar|hablando/iu.test(speechSource);
   const list = Array.isArray(scenes) ? scenes : [];
   const hasAssignedCharacters = scene => normalizeSceneCast(scene?.characters).length > 0;
-  const automaticCharacterDialogue = !explicitDialogueRequest && !explicitNoDialogueRequest && list.some(hasAssignedCharacters);
+  const automaticCharacterDialogue = !explicitDialogueRequest && !explicitNoDialogueRequest && !explicitNoVoiceRequest && list.some(hasAssignedCharacters);
   const storyboardContainsDialogue = list.some(scene => hasDialogue(scene));
   const dialogueLanguageMismatch = !explicitNoDialogueRequest && Boolean(clean(language))
     && list.some(scene => hasDialogue(scene) && !hasDialogue(scene, language));
