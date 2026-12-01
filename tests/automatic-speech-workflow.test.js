@@ -430,3 +430,28 @@ test('does not confuse a request to omit sound effects with a request to omit ch
   assert.equal(result.voiceRequested, true);
 });
 
+test('voice-over suppression does not silence explicitly requested character dialogue', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox and bird meet. No voice-over narration; the characters speak to each other.',
+    scenes: [{ id: 'character-dialogue', characters: ['Fox', 'Bird'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['character-dialogue']);
+});
+
+test('voice-over-only requests do not synthesize existing character dialogue automatically', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'No voice-over narration.',
+    scenes: [{
+      id: 'existing-character-dialogue',
+      dialogue: [{ characterId: 'Fox', text: 'Hello there.' }],
+      voiceCues: []
+    }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
