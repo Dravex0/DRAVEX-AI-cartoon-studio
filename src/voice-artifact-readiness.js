@@ -36,7 +36,9 @@ export async function findScenesWithMissingVoiceAudio(scenes, storage) {
   const missing = [];
   for (let index = 0; index < scenes.length; index += 1) {
     const scene = scenes[index];
-    const dialogue = Array.isArray(scene?.dialogue) ? scene.dialogue : [];
+    const dialogue = (Array.isArray(scene?.dialogue) ? scene.dialogue : [])
+      .filter(line => line && typeof line === "object" && !Array.isArray(line) && String(line.text ?? "").trim())
+      .slice(0, 30);
     const cues = Array.isArray(scene?.voiceCues) ? scene.voiceCues : [];
     if (!dialogue.length || !cues.length) continue;
     let unavailable = cues.length !== dialogue.length;
