@@ -54,7 +54,6 @@ export function resolveAutomaticSpeechTasks({ request = '', scenes = [], languag
   const source = clean(request).toLocaleLowerCase();
   const explicitNoDialogueRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add)\s+(?:(?:any|spoken|character|extra)\s+)*(?:dialogue|dialogs?|speech|spoken\s+lines?|conversation|conversations|talking)\b|\b(?:silent|wordless|mute)\s+(?:cartoon|film|movie|animation)\b|без\s+(?:(?:любых|устных|персонажных)\s+)*(?:диалог(?:а|ов)?|реплик|речи|разговор(?:ов)?|слов)|не\s+(?:добавляй|добавлять|создавай|создавать)\s+(?:никаких\s+)?(?:диалог(?:ов|и)?|реплик|речи|разговор(?:ов)?|слов)|без\s+(?:діалог(?:ів|у)?|реплік|мовлення|розмов|слів)|не\s+(?:додавай|додавати|створюй|створювати)\s+(?:жодних\s+)?(?:діалог(?:ів|и)?|реплік|мовлення|розмов|слів)|sin\s+(?:di[aá]logos?|habla|palabras)|\b(?:pel[ií]cula|animaci[oó]n)\s+muda)/iu.test(source);
   // A request to omit voice-over/narration must not silence explicitly requested character dialogue.
-  const explicitNoNarrationRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\s+(?:(?:any|character|spoken)\s+)*(?:voice(?:[\s-]?over)|narration)\b)/iu.test(source);
   const explicitNoVoiceRequest = /(?:\b(?:no|without|avoid|skip|omit|don't add|do not add|disable|mute|muted)\s+(?:(?:any|character|spoken)\s+)*voice(?![\s-]?over)s?\b|без\s+(?:(?:голосової|голосового)\s+)?(?:озвуч(?:ки|ення|ування)|голос(?:а|у|ов|и|ів)?)|не\s+(?:додавай|додавати|створюй|створювати)\s+(?:озвуч(?:ку|ення)|голос(?:а|у|ов|и|ів)?)|sin\s+(?:voz|voces|locuci[oó]n))/iu.test(source);
   // Remove negative instructions before looking for positive speech keywords;
   // otherwise phrases such as "no dialogue" are mistaken for a request to add it.
@@ -68,14 +67,13 @@ export function resolveAutomaticSpeechTasks({ request = '', scenes = [], languag
   const explicitVoiceRequest = /lip.?sync|mouth.?sync|синхрон.{0,12}губ|губ.{0,12}синхрон|voice|spoken|speech|voice.?over|narrat|talking|speak|озвуч|голос|реч|говор|диктор|закадр|звук|озвуч|голос|мовлен|voz|voces|locucion|locución|narracion|narración|hablar|hablando/iu.test(speechSource);
   const list = Array.isArray(scenes) ? scenes : [];
   const hasAssignedCharacters = scene => normalizeSceneCast(scene?.characters).length > 0;
-  const automaticCharacterDialogue = !explicitDialogueRequest && !explicitNoDialogueRequest && !explicitNoVoiceRequest && !explicitNoNarrationRequest && list.some(hasAssignedCharacters);
+  const automaticCharacterDialogue = !explicitDialogueRequest && !explicitNoDialogueRequest && !explicitNoVoiceRequest && list.some(hasAssignedCharacters);
   const storyboardContainsDialogue = list.some(scene => hasDialogue(scene));
   const dialogueLanguageMismatch = !explicitNoDialogueRequest && Boolean(clean(language))
     && list.some(scene => hasDialogue(scene) && !hasDialogue(scene, language));
   const dialogueRequested = !explicitNoDialogueRequest
     && (explicitDialogueRequest || automaticCharacterDialogue || dialogueLanguageMismatch);
   const voiceRequested = !explicitNoDialogueRequest && !explicitNoVoiceRequest
-    && (!explicitNoNarrationRequest || explicitVoiceRequest)
     && (explicitVoiceRequest || storyboardContainsDialogue || automaticCharacterDialogue);
   const scenesMissingDialogue = dialogueRequested
     ? list.map((scene, index) => ({ scene, index }))
