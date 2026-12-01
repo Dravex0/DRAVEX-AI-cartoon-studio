@@ -447,3 +447,43 @@ test('motion provider prompt receives validated timed action substeps in exact o
   assert.match(prompt, /0\.00-2\.00s/);
   assert.match(prompt, /6\.00-8\.00s/);
 });
+
+test('legacy comma-separated casts restrict character bible details to the scene', () => {
+  const profiles = [
+    { characterId: 'Fox', visualDescription: 'Orange fox with a blue scarf' },
+    { characterId: 'Bird', visualDescription: 'Small yellow bird' },
+    { characterId: 'Villain', visualDescription: 'Dark grey wolf' }
+  ];
+  const prompt = buildImageGenerationPrompt({
+    imagePrompt: 'Two friends meet.',
+    characters: 'Fox, Bird'
+  }, profiles);
+  assert.match(prompt, /Visible cast: Fox, Bird/);
+  assert.match(prompt, /Orange fox with a blue scarf/);
+  assert.match(prompt, /Small yellow bird/);
+  assert.doesNotMatch(prompt, /Dark grey wolf/);
+});
+
+test('saved character image matching respects a legacy comma-separated scene cast', () => {
+  const profiles = [
+    { characterId: 'Fox', referenceImageAssetId: 'fox-image' },
+    { characterId: 'Villain', referenceImageAssetId: 'villain-image' }
+  ];
+  assert.equal(sceneHasSavedCharacterImageReference({ characters: 'Fox, Bird' }, profiles), true);
+  assert.equal(sceneHasSavedCharacterImageReference({ characters: 'Bird, Other' }, profiles), false);
+});
+
+test('production readiness validates legacy string casts and dialogue speakers', () => {
+  const result = validateSceneProductionReadiness({
+    title: 'Legacy cast scene',
+    imagePrompt: 'A fox and bird meet.',
+    motionPrompt: 'The fox waves to the bird.',
+    camera: 'Medium two-shot',
+    startState: 'The fox and bird face each other.',
+    endState: 'They wave.',
+    characters: 'Foxy, Bird',
+    dialogue: [{ characterId: 'Villain', text: 'Stop!' }]
+  }, [{ characterId: 'Foxy' }]);
+  assert.ok(result.issues.some(issue => issue.code === 'missing-character-reference' && issue.characterId === 'Bird'));
+  assert.ok(result.issues.some(issue => issue.code === 'dialogue-speaker-not-in-scene' && issue.characterId === 'Villain'));
+});
