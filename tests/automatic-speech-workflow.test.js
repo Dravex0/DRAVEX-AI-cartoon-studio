@@ -404,7 +404,7 @@ test('explicit no-voice prompts can retain requested written dialogue without sy
 
 test('negative voice instructions are not mistaken for positive voice requests', () => {
   for (const request of [
-    'A fox walks through the forest with no voice-over.',
+    'A fox walks through the forest without character voices.',
     'Лисёнок идёт по лесу без озвучки.',
     'Лисёнок идёт по лесу без голосов.',
     'Лисеня йде лісом без голосів.',
@@ -441,7 +441,7 @@ test('voice-over suppression does not silence explicitly requested character dia
   assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['character-dialogue']);
 });
 
-test('voice-over-only requests do not synthesize existing character dialogue automatically', () => {
+test('disabling voice-over does not suppress existing character dialogue voices', () => {
   const result = resolveAutomaticSpeechTasks({
     request: 'No voice-over narration.',
     scenes: [{
@@ -452,6 +452,18 @@ test('voice-over-only requests do not synthesize existing character dialogue aut
     language: 'en'
   });
   assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'existing-character-dialogue', index: 0 }]);
+});
+
+test('voice-over-only wording does not itself request speech when no cast or dialogue exists', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'No voice-over narration.',
+    scenes: [{ id: 'silent-scene', characters: [], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, false);
   assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue, []);
   assert.deepEqual(result.scenesMissingVoice, []);
 });
