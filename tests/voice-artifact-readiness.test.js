@@ -85,3 +85,35 @@ test("ignores scenes without dialogue or voice cues", async () => {
     []
   );
 });
+
+test("ignores blank legacy dialogue rows when checking stored voice artifacts", async () => {
+  const scene = makeScene({
+    dialogue: [
+      { characterId: "Narrator", text: "Hello." },
+      { characterId: "", text: "   " },
+      null
+    ]
+  });
+  assert.deepEqual(
+    await findScenesWithMissingVoiceAudio([scene], storageFor(makeRecord())),
+    []
+  );
+});
+
+test("uses the same 30-line dialogue limit as voice planning", async () => {
+  const scene = makeScene({
+    dialogue: Array.from({ length: 31 }, (_, index) => ({
+      characterId: "Narrator",
+      text: "Line " + (index + 1)
+    })),
+    voiceCues: Array.from({ length: 30 }, (_, index) => ({
+      cueId: "scene-1:line-" + (index + 1),
+      audioHash: HASH,
+      durationMs: 1000
+    }))
+  });
+  assert.deepEqual(
+    await findScenesWithMissingVoiceAudio([scene], storageFor(makeRecord())),
+    []
+  );
+});
