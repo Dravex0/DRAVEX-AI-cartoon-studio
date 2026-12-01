@@ -2,6 +2,7 @@ import { normalizeScene, SCENE_DURATION_MIN, SCENE_DURATION_MAX } from './scene-
 import { validateCharacterActionTimeline } from './character-action-timeline.js';
 import { buildCharacterSpriteAssetPlan } from './character-sprite-asset-plan.js';
 import { buildSceneBackgroundPrompt } from './scene-background-prompt.js';
+import { normalizeSceneCast } from './scene-cast.js';
 
 const safe = (value, max = 4000) => String(value ?? '').trim().slice(0, max);
 const list = values => Array.isArray(values) ? values.map(value => safe(value, 500)).filter(Boolean) : [];
@@ -21,8 +22,9 @@ const VISUAL_STYLE_PROMPTS = Object.freeze({
 });
 
 function characterDetails(scene, characterBible) {
-  const hasExplicitCast = Array.isArray(scene?.characters);
-  const names = new Set(list(scene?.characters).map(name => name.toLocaleLowerCase()));
+  const hasExplicitCast = Array.isArray(scene?.characters)
+    || (typeof scene?.characters === 'string' && Boolean(scene.characters.trim()));
+  const names = new Set(normalizeSceneCast(scene?.characters).map(name => name.toLocaleLowerCase()));
   const entries = (Array.isArray(characterBible) ? characterBible : [])
     .filter(entry => {
       const id = safe(entry?.characterId, 120).toLocaleLowerCase();
@@ -66,8 +68,9 @@ export function buildSceneIdentitySeed(scene = {}, characterBible = [], visualSt
 
 /** Return true when a scene cast has locally saved character photos that AI Horde cannot consume. */
 export function sceneHasSavedCharacterImageReference(scene = {}, characterBible = []) {
-  const hasExplicitCast = Array.isArray(scene?.characters);
-  const cast = new Set(list(scene?.characters).map(name => name.toLocaleLowerCase()));
+  const hasExplicitCast = Array.isArray(scene?.characters)
+    || (typeof scene?.characters === 'string' && Boolean(scene.characters.trim()));
+  const cast = new Set(normalizeSceneCast(scene?.characters).map(name => name.toLocaleLowerCase()));
   return (Array.isArray(characterBible) ? characterBible : []).some(profile => {
     const id = safe(profile?.characterId, 120).toLocaleLowerCase();
     return Boolean(id && safe(profile?.referenceImageAssetId, 100) && (!hasExplicitCast || cast.has(id)));
@@ -77,7 +80,7 @@ export function sceneHasSavedCharacterImageReference(scene = {}, characterBible 
 /** Creates a provider-neutral still-image prompt without calling a paid or remote service. */
 export function buildImageGenerationPrompt(scene = {}, characterBible = [], options = {}) {
   const characterLock = characterDetails(scene, characterBible);
-  const visibleCast = list(scene.characters);
+  const visibleCast = normalizeSceneCast(scene.characters);
   return [
     safe(scene.imagePrompt) || safe(scene.prompt) || safe(scene.description),
     VISUAL_STYLE_PROMPTS[safe(options.visualStyle, 80)] && `Visual art direction: ${VISUAL_STYLE_PROMPTS[safe(options.visualStyle, 80)]}. Keep this style consistent across every scene.`,
@@ -202,7 +205,7 @@ export function validateSceneProductionReadiness(scene = {}, characterBible = []
 
   const profileIds = new Set((Array.isArray(characterBible) ? characterBible : [])
     .map(profile => safe(profile?.characterId, 120).toLocaleLowerCase()).filter(Boolean));
-  for (const characterId of list(scene.characters)) {
+  for (const characterId of normalizeSceneCast(scene.characters)) {
     if (!profileIds.has(characterId.toLocaleLowerCase())) {
       issues.push({ code: 'missing-character-reference', field: 'characters', characterId });
     }
@@ -212,7 +215,7 @@ export function validateSceneProductionReadiness(scene = {}, characterBible = []
     ...(Array.isArray(scene.dialogue) ? scene.dialogue : []),
     ...(Array.isArray(scene.dialogueTimeline) ? scene.dialogueTimeline : [])
   ].map(line => safe(line?.characterId, 120)).filter(Boolean);
-  const cast = new Set(list(scene.characters).map(name => name.toLocaleLowerCase()));
+  const cast = new Set(normalizeSceneCast(scene.characters).map(name => name.toLocaleLowerCase()));
   for (const characterId of new Set(speakers)) {
     if (cast.size && !cast.has(characterId.toLocaleLowerCase())) {
       issues.push({ code: 'dialogue-speaker-not-in-scene', field: 'dialogue', characterId });
