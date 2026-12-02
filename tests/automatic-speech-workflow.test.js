@@ -467,3 +467,18 @@ test('voice-over-only wording does not itself request speech when no cast or dia
   assert.deepEqual(result.scenesMissingDialogue, []);
   assert.deepEqual(result.scenesMissingVoice, []);
 });
+
+
+test('explicit no-character-voice prompts keep written dialogue but disable previously stored voice artifacts', () => {
+  const dialogue = [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }];
+  const voiceCues = [{ ...dialogue[0], audioHash: hash, durationMs: 700 }];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Add dialogue captions for the fox, but no character voices.',
+    scenes: [{ id: 'caption-only', dialogue, voiceCues }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
