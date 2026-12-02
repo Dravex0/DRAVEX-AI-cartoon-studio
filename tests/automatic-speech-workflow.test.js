@@ -473,7 +473,7 @@ test('explicit no-character-voice prompts keep written dialogue but disable prev
   const dialogue = [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }];
   const voiceCues = [{ ...dialogue[0], audioHash: hash, durationMs: 700 }];
   const result = resolveAutomaticSpeechTasks({
-    request: 'Add dialogue captions for the fox, but no character voices.',
+    request: 'Keep the written dialogue for the fox, but no character voices.',
     scenes: [{ id: 'caption-only', dialogue, voiceCues }],
     language: 'en'
   });
