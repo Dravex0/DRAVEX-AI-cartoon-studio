@@ -175,7 +175,8 @@ test("scene voice preview respects explicit no-voice intent and validates cues b
   const speechPlan = preview.indexOf("resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()})");
   const cueValidation = preview.indexOf("voiceArtifactsMatchDialogue(meta,storyLanguage())", speechPlan);
   const storageRead = preview.indexOf("sceneVoiceStorage.get(cue.audioHash)", cueValidation);
-  assert.ok(speechPlan > previewStart && cueValidation > speechPlan && storageRead > cueValidation,
+  assert.ok(previewStart >= 0 && previewEnd > previewStart
+    && speechPlan >= 0 && cueValidation > speechPlan && storageRead > cueValidation,
     "preview must honor the current prompt and validate dialogue/audio before reading stored WAVs");
   assert.match(preview, /if\(!speechPlan\.voiceRequested\|\|!voiceArtifactsMatchDialogue\(meta,storyLanguage\(\)\)\|\|!cues\.length\)return;/);
 });
