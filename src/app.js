@@ -3825,7 +3825,9 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
   }
   const button=$('export');
   if(button.disabled)return {status:'busy',reason:'Another film export is already running.'};
-  const exportScenes=titles.map((title,index)=>{const meta=sceneMetadata[index]||{title};const voiceDuration=Number(meta.voiceTimeline?.totalDurationMs)||0;if(voiceDuration>30000)throw new RangeError('Dialogue in scene '+(index+1)+' exceeds the 30-second scene export limit.');const requested=Number(meta.durationSeconds??meta.duration??$('duration').value)||3;return {...meta,durationSeconds:Math.max(requested,voiceDuration/1000)};});
+  const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+  const includeVoiceTracks=speechPlan.voiceRequested;
+  const exportScenes=titles.map((title,index)=>{const meta=sceneMetadata[index]||{title};const voiceMeta=includeVoiceTracks?meta:{...meta,voiceCues:[],voiceTimeline:null};const voiceDuration=includeVoiceTracks?(Number(meta.voiceTimeline?.totalDurationMs)||0):0;if(voiceDuration>30000)throw new RangeError('Dialogue in scene '+(index+1)+' exceeds the 30-second scene export limit.');const requested=Number(meta.durationSeconds??meta.duration??$('duration').value)||3;return {...voiceMeta,durationSeconds:Math.max(requested,voiceDuration/1000)};});
   const timeline=buildExportTimeline(exportScenes,$('duration').value);
   if(!timeline.segments.length){
     $('status').textContent=uiLang==='ru'?'Сначала создай раскадровку.':'Create a storyboard before exporting.';
@@ -3842,12 +3844,12 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     if(filmProgressTracking){setFilmProgress($('fullFilmProgress').value,filmProgressText('Экспорт остановлен','Export stopped'),message);filmProgressTracking=false;}
     return {status:'failed',reason:message,missingCharacterAssetCount};
   }
-  const inconsistentVoiceScene=timeline.segments.find(segment=>{
+  const inconsistentVoiceScene=includeVoiceTracks?timeline.segments.find(segment=>{
     const meta=sceneMetadata[segment.sceneIndex]||{};
     const dialogue=Array.isArray(meta.dialogue)?meta.dialogue:[];
     const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
     return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta,storyLanguage());
-  });
+  }):null;
   if(inconsistentVoiceScene){
     const sceneNumber=inconsistentVoiceScene.sceneIndex+1;
     const message=uiLang==='ru'
@@ -3871,7 +3873,7 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
   const completion=new Promise((resolve,reject)=>{resolveCompletion=resolve;rejectCompletion=reject;});
   const settleCompletion=(handler,value)=>{if(completionSettled)return;completionSettled=true;handler(value);};
   const checkAbort=()=>{if(signal?.aborted){const error=new Error('Full-film composition was cancelled.');error.name='AbortError';throw error;}};
-  const exportSceneMetadata=()=>timeline.segments.map(segment=>sceneMetadata[segment.sceneIndex]||{});
+  const exportSceneMetadata=()=>timeline.segments.map(segment=>{const meta=sceneMetadata[segment.sceneIndex]||{};return includeVoiceTracks?meta:{...meta,voiceCues:[],voiceTimeline:null};});
   const getExportSceneVideo=(meta,index)=>{
     const sceneIndex=timeline.segments[index]?.sceneIndex??index;
     const key=String(meta?.id||('scene-index-'+sceneIndex));
@@ -3975,7 +3977,7 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     let voiceStorage=null;
     for(const segment of timeline.segments){
       const meta=sceneMetadata[segment.sceneIndex]||{};
-      const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+      const cues=includeVoiceTracks&&Array.isArray(meta.voiceCues)?meta.voiceCues:[];
       if(!cues.length)continue;
       if(!meta.voiceTimeline||!Array.isArray(meta.voiceTimeline.tracks))throw new Error('Scene '+(segment.sceneIndex+1)+' has voice files but no valid voice timeline. Regenerate its dialogue.');
       if(!voiceStorage)voiceStorage=createVoiceAudioStorage();
@@ -4167,8 +4169,8 @@ $('export').onclick=()=>{
  persistCurrentSceneDialogueToMetadata(storyLanguage());
  const hasDialogue=sceneMetadata.some(scene=>Array.isArray(scene?.dialogue)&&scene.dialogue.length>0);
  if(hasDialogue){
-  const speechPlan=resolveAutomaticSpeechTasks({request:'',scenes:sceneMetadata,language:storyLanguage()});
-  if(speechPlan.scenesMissingVoice.length){
+  const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+  if(speechPlan.voiceRequested&&speechPlan.scenesMissingVoice.length){
    $('status').textContent=uiLang==='ru'
     ?'Экспорт остановлен: после изменения диалогов нет актуальных голосовых дорожек. Сначала создай голоса или используй «Создать готовое видео».'
     :'Export stopped: edited dialogue has no matching voice tracks. Generate voices first or use Create film.';
