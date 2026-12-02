@@ -155,7 +155,7 @@ async function seedThreeToneDialogue(page) {
   await expect(page.locator('#sceneDialogue')).toHaveValue('Narrator: Synthetic frequency test 440');
 }
 
-test('exports caption dialogue without stale character voices when the prompt disables TTS', async ({ page }) => {
+test('exports written dialogue without stale character voices when the prompt disables TTS', async ({ page }) => {
   test.setTimeout(60_000);
   await page.addInitScript(() => {
     const NativeMediaRecorder = window.MediaRecorder;
@@ -176,7 +176,7 @@ test('exports caption dialogue without stale character voices when the prompt di
   await page.evaluate(async () => {
     const draft = JSON.parse(localStorage.getItem('dravex-cartoon-draft') || 'null');
     if (!draft?.sceneMetadata?.length) throw new Error('The dialogue fixture is missing.');
-    draft.idea = 'Add dialogue captions for the characters, but no character voices.';
+    draft.idea = 'Keep the written dialogue for the characters, but no character voices.';
     localStorage.setItem('dravex-cartoon-draft', JSON.stringify(draft));
 
     const request = indexedDB.open('dravex-cartoon-audio-assets', 1);
@@ -200,7 +200,7 @@ test('exports caption dialogue without stale character voices when the prompt di
   await page.locator('#export').click();
   const download = await downloadPromise;
   await expect(page.locator('#finalFilmResult')).toBeVisible({ timeout: 20_000 });
-  expect(download.suggestedFilename()).toMatch(/\\.webm$/i);
+  expect(download.suggestedFilename()).toMatch(/\.webm$/i);
 
   const tracks = await page.evaluate(() => window.__dravexExportTrackAudit?.at(-1) || null);
   expect(tracks).not.toBeNull();
