@@ -837,8 +837,10 @@ async function startSceneVoicePreview(index=sceneIndex){
  const previous=previewVoiceSession;previewVoiceSession=null;previewMouthTracks=[];previewMouthOriginTimeMs=null;
  if(previous)await previous.cleanup().catch(error=>console.warn("DRAVEX previous voice preview cleanup failed:",error));
  if(!playing||index!==sceneIndex)return;
- const meta=sceneMetadata[index]||{},cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
- if(!cues.length)return;
+ const meta=sceneMetadata[index]||{};
+ const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+ const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+ if(!speechPlan.voiceRequested||!voiceArtifactsMatchDialogue(meta,storyLanguage())||!cues.length)return;
  let pendingSession=null;
  try{
   if(!sceneVoiceStorage)sceneVoiceStorage=createVoiceAudioStorage();
