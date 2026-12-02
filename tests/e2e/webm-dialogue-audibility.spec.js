@@ -161,15 +161,16 @@ test('exports written dialogue without stale character voices when the prompt di
     const NativeMediaRecorder = window.MediaRecorder;
     if (!NativeMediaRecorder) return;
     window.__dravexExportTrackAudit = [];
-    window.MediaRecorder = class extends NativeMediaRecorder {
-      constructor(stream, options) {
-        window.__dravexExportTrackAudit.push({
-          audioTrackCount: stream.getAudioTracks().length,
-          videoTrackCount: stream.getVideoTracks().length
-        });
-        super(stream, options);
-      }
+    const AuditedMediaRecorder = function (stream, options) {
+      window.__dravexExportTrackAudit.push({
+        audioTrackCount: stream.getAudioTracks().length,
+        videoTrackCount: stream.getVideoTracks().length
+      });
+      return new NativeMediaRecorder(stream, options);
     };
+    AuditedMediaRecorder.prototype = NativeMediaRecorder.prototype;
+    AuditedMediaRecorder.isTypeSupported = NativeMediaRecorder.isTypeSupported.bind(NativeMediaRecorder);
+    window.MediaRecorder = AuditedMediaRecorder;
   });
 
   await seedThreeToneDialogue(page);
