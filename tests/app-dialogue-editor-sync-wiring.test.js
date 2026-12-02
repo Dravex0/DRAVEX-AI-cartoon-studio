@@ -35,7 +35,7 @@ test("direct full-film provider action synchronizes dialogue before planning and
 test("standalone WebM export synchronizes dialogue and blocks stale or missing voice tracks", () => {
   const exportStart = app.indexOf("$('export').onclick=()=>{");
   const sync = app.indexOf("persistCurrentSceneDialogueToMetadata(storyLanguage());", exportStart);
-  const speechPlan = app.indexOf("const speechPlan=resolveAutomaticSpeechTasks({request:'',scenes:sceneMetadata", exportStart);
+  const speechPlan = app.indexOf("const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata", exportStart);
   const exportCall = app.indexOf("void exportFilm().catch", exportStart);
   assert.ok(exportStart >= 0 && sync > exportStart && speechPlan > sync && exportCall > speechPlan,
     "standalone export must synchronize dialogue and validate voice tracks before recording");
@@ -150,4 +150,18 @@ test("direct full-film generation re-synchronizes dialogue after scene rendering
   const finalSync = handler.lastIndexOf("persistCurrentSceneDialogueToMetadata(storyLanguage());", finalExport);
   assert.ok(finalSync > handler.indexOf("const report=await generateStoryboardVideos(") && finalExport > finalSync,
     "dialogue edits made while scene videos render must be synchronized before the final WebM export");
+});
+
+
+test("full-film export omits stale voice artifacts when the current prompt explicitly disables character voices", () => {
+  const exportStart = app.indexOf("async function exportFilm");
+  const exportEnd = app.indexOf("$('export').onclick=()=>{", exportStart);
+  assert.ok(exportStart >= 0 && exportEnd > exportStart);
+  const handler = app.slice(exportStart, exportEnd);
+  assert.match(handler, /const speechPlan=resolveAutomaticSpeechTasks\(\{request:\$\('idea'\)\.value,scenes:sceneMetadata,language:storyLanguage\(\)\}\)/);
+  assert.match(handler, /const includeVoiceTracks=speechPlan\.voiceRequested/);
+  assert.match(handler, /includeVoiceTracks\?meta:\{\.\.\.meta,voiceCues:\[\],voiceTimeline:null\}/);
+  assert.match(handler, /includeVoiceTracks\?timeline\.segments\.find/);
+  assert.match(handler, /includeVoiceTracks&&Array\.isArray\(meta\.voiceCues\)/);
+  assert.match(handler, /exportSceneMetadata=\(\)=>timeline\.segments\.map\(segment=>\{const meta=sceneMetadata\[segment\.sceneIndex\]\|\|\{\};return includeVoiceTracks\?meta:/);
 });
