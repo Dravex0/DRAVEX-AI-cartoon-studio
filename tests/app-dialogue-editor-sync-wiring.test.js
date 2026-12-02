@@ -169,7 +169,7 @@ test("full-film export omits stale voice artifacts when the current prompt expli
 
 test("scene voice preview respects explicit no-voice intent and validates cues before loading WAVs", () => {
   const previewStart = app.indexOf("async function startSceneVoicePreview");
-  const previewEnd = app.indexOf("function stopSceneVoicePreview", previewStart);
+  const previewEnd = app.indexOf("async function renderSceneVoiceAudio", previewStart);
   assert.ok(previewStart >= 0 && previewEnd > previewStart);
   const preview = app.slice(previewStart, previewEnd);
   const speechPlan = preview.indexOf("resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()})");
