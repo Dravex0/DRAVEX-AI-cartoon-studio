@@ -95,6 +95,11 @@ async function seedThreeToneDialogue(page) {
         description: descriptions[index],
         visibleAction: descriptions[index],
         durationSeconds: sceneSeconds,
+        dialogue: [{
+          characterId: 'Narrator',
+          text: 'Synthetic frequency test ' + tones[index],
+          language: 'en'
+        }],
         voiceCues: [{
           cueId: sceneId + ':tone',
           characterId: 'Narrator',
@@ -147,7 +152,105 @@ async function seedThreeToneDialogue(page) {
 
   await page.reload();
   await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  await expect(page.locator('#sceneDialogue')).toHaveValue('Narrator: Synthetic frequency test 440');
 }
+
+test('exports written dialogue without stale character voices when the prompt disables TTS', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const NativeMediaRecorder = window.MediaRecorder;
+    if (!NativeMediaRecorder) return;
+    window.__dravexExportTrackAudit = [];
+    const AuditedMediaRecorder = function (stream, options) {
+      window.__dravexExportTrackAudit.push({
+        audioTrackCount: stream.getAudioTracks().length,
+        videoTrackCount: stream.getVideoTracks().length
+      });
+      return new NativeMediaRecorder(stream, options);
+    };
+    AuditedMediaRecorder.prototype = NativeMediaRecorder.prototype;
+    AuditedMediaRecorder.isTypeSupported = NativeMediaRecorder.isTypeSupported.bind(NativeMediaRecorder);
+    window.MediaRecorder = AuditedMediaRecorder;
+  });
+
+  await seedThreeToneDialogue(page);
+  await page.evaluate(async () => {
+    const draft = JSON.parse(localStorage.getItem('dravex-cartoon-draft') || 'null');
+    if (!draft?.sceneMetadata?.length) throw new Error('The dialogue fixture is missing.');
+    draft.idea = 'Keep the written dialogue for the characters, but no character voices.';
+    localStorage.setItem('dravex-cartoon-draft', JSON.stringify(draft));
+
+    const request = indexedDB.open('dravex-cartoon-audio-assets', 1);
+    const database = await new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction('voice-audio', 'readwrite');
+      transaction.objectStore('voice-audio').clear();
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    database.close();
+  });
+
+  await page.reload();
+  await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#export').click();
+  const download = await downloadPromise;
+  await expect(page.locator('#finalFilmResult')).toBeVisible({ timeout: 20_000 });
+  expect(download.suggestedFilename()).toMatch(/\.webm$/i);
+
+  const tracks = await page.evaluate(() => window.__dravexExportTrackAudit?.at(-1) || null);
+  expect(tracks).not.toBeNull();
+  expect(tracks.videoTrackCount).toBe(1);
+  expect(tracks.audioTrackCount).toBe(0);
+  const playback = await page.locator('#finalFilmPlayer').evaluate(video => ({
+    readyState: video.readyState,
+    duration: video.duration,
+    source: video.currentSrc
+  }));
+  expect(playback.source).toMatch(/^blob:/);
+  expect(playback.readyState).toBeGreaterThanOrEqual(2);
+  expect(playback.duration).toBeGreaterThan(2);
+});
+
+test('blocks export when a saved voice cue has no matching dialogue', async ({ page }) => {
+  await seedThreeToneDialogue(page);
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('dravex-cartoon-draft') || 'null');
+    if (!draft?.sceneMetadata?.[1]) throw new Error('The second scene fixture is missing.');
+    draft.sceneMetadata[1].dialogue = [];
+    localStorage.setItem('dravex-cartoon-draft', JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await page.locator('#export').click();
+  await expect(page.locator('#status')).toContainText('scene 2 has voice tracks that do not match its current dialogue');
+  await expect(page.locator('#finalFilmResult')).toBeHidden();
+  expect(downloads).toHaveLength(0);
+});
+
+test('blocks export when dialogue language differs from the active story language', async ({ page }) => {
+  await seedThreeToneDialogue(page);
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('dravex-cartoon-draft') || 'null');
+    draft.sceneMetadata[0].dialogue[0].language = 'ru';
+    localStorage.setItem('dravex-cartoon-draft', JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(page.locator('#scenes button.scene')).toHaveCount(3);
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await page.locator('#export').click();
+  await expect(page.locator('#status')).toContainText('Export stopped: edited dialogue has no matching voice tracks');
+  await expect(page.locator('#finalFilmResult')).toBeHidden();
+  expect(downloads).toHaveLength(0);
+});
 
 test('records all three synthetic dialogue tones in the exported WebM', async ({ page }) => {
   test.setTimeout(60_000);

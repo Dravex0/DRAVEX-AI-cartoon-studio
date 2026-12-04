@@ -82,3 +82,28 @@ test('generates through the injected local runtime and forwards cancellation', a
   controller.abort();
   assert.deepEqual(await generateSceneDialogue({ runtime, scene, signal: controller.signal }), { ok: false, reason: 'cancelled' });
 });
+
+
+test('uses legacy comma-separated scene casts in dialogue prompts and speaker validation', () => {
+  const legacyScene = { ...scene, characters: 'Mira, Bird' };
+  const prompt = buildSceneDialoguePrompt({ scene: legacyScene, language: 'en' });
+  assert.match(prompt, /"assignedCharacters":\["Mira","Bird"\]/);
+  const result = parseSceneDialogueResponse(JSON.stringify({
+    sceneId: 'scene_2',
+    lines: [{ speaker: 'Bird', text: 'I see the light.' }]
+  }), legacyScene, 'en');
+  assert.equal(result.ok, true);
+  assert.equal(result.lines[0].characterId, 'Bird');
+});
+
+
+test('selects explicitly tagged dialogue from another language for regeneration', () => {
+  const scenes = [
+    { id: 'english', dialogue: [{ characterId: 'Mira', text: 'Hello.', language: 'en' }] },
+    { id: 'russian', dialogue: [{ characterId: 'Mira', text: 'Привет.', language: 'ru' }] },
+    { id: 'legacy', dialogue: [{ characterId: 'Mira', text: 'Hello.' }] },
+    { id: 'empty', dialogue: [] }
+  ];
+  assert.deepEqual(selectScenesMissingDialogue(scenes, 'ru').map(item => item.scene.id), ['english', 'empty']);
+  assert.deepEqual(selectScenesMissingDialogue(scenes).map(item => item.scene.id), ['empty']);
+});
