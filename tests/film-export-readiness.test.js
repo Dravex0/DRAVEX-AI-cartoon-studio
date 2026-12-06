@@ -54,11 +54,14 @@ test("verifies a decoded initial frame and a decoded frame near the end", async 
   assert.equal(revoked, true);
 });
 
-test("rejects media without a finite positive duration", async () => {
+test("does not block a decodable MediaRecorder WebM when duration is reported as Infinity", async () => {
   const video = new FakeVideo(); video.duration = Infinity;
   const pending = waitForExportVideoReady(new Blob(["webm"]), createOptions(video));
   video.becomeReady();
-  await assert.rejects(pending, /finite, positive duration/);
+  const result = await pending;
+  assert.equal(result.duration, null);
+  assert.equal(result.endFrameVerified, false);
+  assert.equal(result.verifiedEndTime, null);
 });
 
 test("rejects decode errors and releases the temporary URL", async () => {
