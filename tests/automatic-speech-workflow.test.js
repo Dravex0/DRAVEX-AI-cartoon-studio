@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation } from '../src/automatic-speech-workflow.js';
+import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation, voiceArtifactsMatchDialogue } from '../src/automatic-speech-workflow.js';
 import { findScenesWithMissingVoiceAudio } from '../src/voice-artifact-readiness.js';
 
 const hash = 'a'.repeat(64);
@@ -250,4 +250,235 @@ test('does not invoke speech preparation when dialogue and voice are not request
   });
   assert.deepEqual(result, { status: 'not-requested' });
   assert.equal(called, false);
+});
+
+
+test('rejects orphaned voice cues when dialogue is absent or has been cleared', () => {
+  const cue = { characterId: 'Fox', text: 'Hello', audioHash: hash, durationMs: 1200 };
+  assert.equal(voiceArtifactsMatchDialogue({ voiceCues: [cue] }), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue: [], voiceCues: [cue] }), false);
+  assert.equal(voiceArtifactsMatchDialogue({
+    dialogue: [{ characterId: 'Fox', text: 'Hello' }],
+    voiceCues: []
+  }), false);
+});
+
+test('accepts voice cues only when every dialogue line has a matching speaker and text', () => {
+  const dialogue = [
+    { characterId: 'Fox', text: 'Hello' },
+    { characterId: 'Bird', text: 'Hi' }
+  ];
+  const voiceCues = dialogue.map(line => ({ ...line, audioHash: hash, durationMs: 900 }));
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues }), true);
+  assert.equal(voiceArtifactsMatchDialogue({
+    dialogue,
+    voiceCues: [voiceCues[0], { ...voiceCues[1], text: 'Goodbye' }]
+  }), false);
+});
+
+test('legacy dialogue without a speaker is treated as Narrator and scheduled for voice generation', () => {
+  const scenes = [{
+    id: 'legacy-narrator',
+    dialogue: [{ text: 'Hello!' }],
+    voiceCues: []
+  }];
+  const result = resolveAutomaticSpeechTasks({ request: '', scenes, language: 'en' });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'legacy-narrator', index: 0 }]);
+});
+
+test('accepts a matching Narrator voice cue for legacy dialogue without a characterId', () => {
+  const scene = {
+    dialogue: [{ text: 'Hello!' }],
+    voiceCues: [{
+      characterName: 'Narrator',
+      text: 'Hello!',
+      language: 'en',
+      audioHash: hash,
+      durationMs: 500
+    }]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), true);
+});
+
+test('ignores blank legacy dialogue rows when matching visible dialogue and voice cues', () => {
+  const cue = { characterId: 'Fox', text: 'Hello', language: 'en', audioHash: hash, durationMs: 500 };
+  const scene = {
+    dialogue: [{ characterId: 'Fox', text: 'Hello' }, { characterId: '', text: '   ' }],
+    voiceCues: [cue]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), true);
+});
+
+
+test('recognizes legacy comma-separated scene casts for automatic dialogue and voice planning', () => {
+  const scenes = [
+    { id: 'legacy-cast', characters: 'Fox, Bird', dialogue: [], voiceCues: [] },
+    { id: 'empty-cast', characters: '', dialogue: [], voiceCues: [] }
+  ];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox meets a bird in a quiet forest.',
+    scenes,
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['legacy-cast']);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
+
+
+test('regenerates explicitly tagged dialogue when the selected story language changes', () => {
+  const scenes = [{
+    id: 'translated-scene',
+    dialogue: [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }],
+    voiceCues: [{ characterId: 'Fox', text: 'Hello there.', language: 'en', audioHash: hash, durationMs: 700 }]
+  }];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox walks through a forest.',
+    scenes,
+    language: 'ru'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, [{ scene: scenes[0], index: 0 }]);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'translated-scene', index: 0 }]);
+});
+
+test('preserves legacy dialogue whose language was never recorded', () => {
+  const scenes = [{ id: 'legacy-language', dialogue: [{ characterId: 'Fox', text: 'Hello there.' }], voiceCues: [] }];
+  const result = resolveAutomaticSpeechTasks({ request: 'A fox walks through a forest.', scenes, language: 'ru' });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+});
+
+test('requires exported voice cue language to match the active story language', () => {
+  const dialogue = [{ characterId: 'Fox', text: 'Hello there.' }];
+  const baseCue = { characterId: 'Fox', text: 'Hello there.', audioHash: hash, durationMs: 800 };
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [baseCue] }, 'en'), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'ru' }] }, 'en'), false);
+  assert.equal(voiceArtifactsMatchDialogue({ dialogue, voiceCues: [{ ...baseCue, language: 'en' }] }, 'en'), true);
+});
+
+test('rejects voice cues when dialogue text is explicitly tagged for another language', () => {
+  const cue = { characterId: 'Fox', text: 'Hello there.', language: 'ru', audioHash: hash, durationMs: 800 };
+  const scene = {
+    dialogue: [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }],
+    voiceCues: [cue]
+  };
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'ru'), false);
+  assert.equal(voiceArtifactsMatchDialogue(scene, 'en'), false);
+});
+
+test('explicit no-dialogue prompts suppress automatic dialogue and voice for cast scenes', () => {
+  const scenes = [{ id: 'silent-scene', characters: ['Fox', 'Bird'], dialogue: [], voiceCues: [] }];
+  for (const request of [
+    'A fox explores a forest. No dialogue or spoken lines.',
+    'A silent cartoon about a fox and a bird.',
+    'Создай мультфильм без диалогов и реплик.',
+    'Створи мультфільм без діалогів і реплік.',
+    'Crea una animación sin diálogos ni palabras.'
+  ]) {
+    const result = resolveAutomaticSpeechTasks({ request, scenes, language: 'en' });
+    assert.equal(result.dialogueRequested, false, request);
+    assert.equal(result.voiceRequested, false, request);
+    assert.deepEqual(result.scenesMissingDialogue, [], request);
+    assert.deepEqual(result.scenesMissingVoice, [], request);
+  }
+});
+
+test('explicit no-voice prompts can retain requested written dialogue without synthesizing voices', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Add short dialogue captions for the fox, but no character voices.',
+    scenes: [{ id: 'caption-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['caption-scene']);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
+
+test('negative voice instructions are not mistaken for positive voice requests', () => {
+  for (const request of [
+    'A fox walks through the forest without character voices.',
+    'Лисёнок идёт по лесу без озвучки.',
+    'Лисёнок идёт по лесу без голосов.',
+    'Лисеня йде лісом без голосів.',
+    'Un zorro camina por el bosque sin voces.'
+  ]) {
+    const result = resolveAutomaticSpeechTasks({
+      request,
+      scenes: [{ id: 'no-voice-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+      language: 'en'
+    });
+    assert.equal(result.dialogueRequested, false, request);
+    assert.equal(result.voiceRequested, false, request);
+  }
+});
+
+test('does not confuse a request to omit sound effects with a request to omit character voices', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Add dialogue and character voices, but no sound effects or background music.',
+    scenes: [{ id: 'spoken-scene', characters: ['Fox'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+});
+
+test('voice-over suppression does not silence explicitly requested character dialogue', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'A fox and bird meet. No voice-over narration; the characters speak to each other.',
+    scenes: [{ id: 'character-dialogue', characters: ['Fox', 'Bird'], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingDialogue.map(item => item.scene.id), ['character-dialogue']);
+});
+
+test('disabling voice-over does not suppress existing character dialogue voices', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'No voice-over narration.',
+    scenes: [{
+      id: 'existing-character-dialogue',
+      dialogue: [{ characterId: 'Fox', text: 'Hello there.' }],
+      voiceCues: []
+    }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, true);
+  assert.deepEqual(result.scenesMissingVoice, [{ sceneId: 'existing-character-dialogue', index: 0 }]);
+});
+
+test('voice-over-only wording does not itself request speech when no cast or dialogue exists', () => {
+  const result = resolveAutomaticSpeechTasks({
+    request: 'No voice-over narration.',
+    scenes: [{ id: 'silent-scene', characters: [], dialogue: [], voiceCues: [] }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, false);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+  assert.deepEqual(result.scenesMissingVoice, []);
+});
+
+
+test('explicit no-character-voice prompts keep written dialogue but disable previously stored voice artifacts', () => {
+  const dialogue = [{ characterId: 'Fox', text: 'Hello there.', language: 'en' }];
+  const voiceCues = [{ ...dialogue[0], audioHash: hash, durationMs: 700 }];
+  const result = resolveAutomaticSpeechTasks({
+    request: 'Keep the written dialogue for the fox, but no character voices.',
+    scenes: [{ id: 'caption-only', dialogue, voiceCues }],
+    language: 'en'
+  });
+  assert.equal(result.dialogueRequested, true);
+  assert.equal(result.voiceRequested, false);
+  assert.deepEqual(result.scenesMissingDialogue, []);
+  assert.deepEqual(result.scenesMissingVoice, []);
 });

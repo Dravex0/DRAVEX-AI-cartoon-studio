@@ -21,7 +21,7 @@ import { createUniversalRemoteVideoCapability } from "./universal-remote-video-c
 import { createUniversalFilmCompositionCapability } from "./universal-film-composition-capability.js";
 import { resolveUniversalSceneTarget } from "./universal-scene-target.js";
 import { resolveUniversalVoiceTargets } from "./universal-voice-target.js";
-import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation } from "./automatic-speech-workflow.js";
+import { resolveAutomaticSpeechTasks, runOptionalSpeechPreparation, voiceArtifactsMatchDialogue } from "./automatic-speech-workflow.js";
 import { findScenesWithMissingVoiceAudio } from "./voice-artifact-readiness.js";
 import { generateSceneDialogue, selectScenesMissingDialogue } from "./scene-dialogue-generator.js";
 import { generateImageWithHorde } from "./ai-horde-image-provider.js";
@@ -48,6 +48,7 @@ import { getLocalTtsModel } from "./local-tts-model-registry.js";
 import { createTimestampedKokoroEngine } from "./timestamped-kokoro-engine.js";
 import { createVoiceAudioStorage } from "./voice-audio-storage.js";
 import { assignCharacterVoices, buildSceneVoiceTimeline, normalizeSpeakerKey } from "./scene-voice-workflow.js";
+import { syncSceneDialogueDraft } from "./scene-dialogue-sync.js";
 import { createVoiceGenerationCheckpoint, restoreVoiceGenerationCheckpoint } from "./voice-generation-checkpoint.js";
 import { resolvePromptVoiceModelLoad } from "./prompt-voice-model-load.js";
 import { createSceneVideoStorage, persistSceneVideoBestEffort } from "./scene-video-storage.js";
@@ -178,8 +179,7 @@ universalCapabilityRegistry.register({
  run:async({plan,step,signal,reportProgress})=>{
   const sourceRequest=String(plan?.sourceRequest||'');
   const explicitSpeechRequest=/(dialogue|speech|spoken|voice|voiceover|narrat|script|реплик|диалог|голос|озвуч|текст)/i.test(sourceRequest);
-  const hasAssignedCast=sceneMetadata.some(meta=>Array.isArray(meta?.characters)
-   &&meta.characters.some(character=>typeof character==='string'&&character.trim()));
+  const hasAssignedCast=sceneMetadata.some(meta=>normalizeSceneCast(meta?.characters).length>0);
   if(!sourceRequest.trim()||(!explicitSpeechRequest&&!hasAssignedCast)){
    const error=new Error('Dialogue generation requires a non-empty story request and either an explicit speech request or assigned storyboard characters.');
    error.code='CAPABILITY_REQUEST_MISMATCH';
@@ -197,7 +197,7 @@ universalCapabilityRegistry.register({
   const expectedSceneIds=new Set(sceneMetadata.map(meta=>String(meta?.id||'')));
   if(expectedSceneIds.size!==sceneMetadata.length||expectedSceneIds.has(''))throw new Error('Storyboard scenes need unique stable IDs before dialogue generation.');
   const targetScenes=targets.indices
-   .filter(index=>selectScenesMissingDialogue([sceneMetadata[index]]).length>0)
+   .filter(index=>selectScenesMissingDialogue([sceneMetadata[index]],locale).length>0)
    .map(index=>({sceneId:String(sceneMetadata[index]?.id||''),originalIndex:index}));
   if(!targetScenes.length)throw new Error('No scenes need generated dialogue. Existing dialogue was preserved.');
   if(targetScenes.some(target=>!target.sceneId)||new Set(targetScenes.map(target=>target.sceneId)).size!==targetScenes.length)throw new Error('Storyboard scenes need unique stable IDs before dialogue generation.');
@@ -210,7 +210,7 @@ universalCapabilityRegistry.register({
    const meta=sceneMetadata[index];
    const sceneId=String(meta?.id||'');
    if(!sceneId)throw new Error('Scene '+(index+1)+' has no stable ID.');
-   const scene={...meta,title:titles[index]||meta.title||'',description:descriptions[index]||meta.description||'',characters:Array.isArray(meta.characters)?meta.characters:[]};
+   const scene={...meta,title:titles[index]||meta.title||'',description:descriptions[index]||meta.description||'',characters:normalizeSceneCast(meta.characters)};
    const fingerprint=JSON.stringify({id:scene.id,title:scene.title,storyDetail:scene.storyDetail,visibleAction:scene.visibleAction,description:scene.description,prompt:scene.prompt,characters:scene.characters});
    reportProgress?.('Writing dialogue for scene '+(index+1)+' / '+targets.indices.length);
    const generated=await generateSceneDialogue({runtime:localTextRuntime,scene,language:locale,request:plan.sourceRequest,characterBible,signal});
@@ -219,12 +219,14 @@ universalCapabilityRegistry.register({
    const resolvedIndex=sceneMetadata.findIndex(item=>item&&String(item.id||'')===sceneId);
    if(resolvedIndex<0)throw new Error('Scene '+(index+1)+' was removed during dialogue generation.');
    const liveMeta=sceneMetadata[resolvedIndex];
-   const liveScene={...liveMeta,title:titles[resolvedIndex]||liveMeta.title||'',description:descriptions[resolvedIndex]||liveMeta.description||'',characters:Array.isArray(liveMeta.characters)?liveMeta.characters:[]};
+   const liveScene={...liveMeta,title:titles[resolvedIndex]||liveMeta.title||'',description:descriptions[resolvedIndex]||liveMeta.description||'',characters:normalizeSceneCast(liveMeta.characters)};
    const liveFingerprint=JSON.stringify({id:liveScene.id,title:liveScene.title,storyDetail:liveScene.storyDetail,visibleAction:liveScene.visibleAction,description:liveScene.description,prompt:liveScene.prompt,characters:liveScene.characters});
    if(liveFingerprint!==fingerprint)throw new Error('Scene '+(index+1)+' changed while dialogue was being generated. The stale result was not attached.');
    if(sceneIndex===resolvedIndex&&parseDialogueLines($('sceneDialogue').value,locale).length)throw new Error('Dialogue was added to scene '+(resolvedIndex+1)+' while generation was running; existing text was preserved.');
    sceneMetadata[resolvedIndex]={...liveMeta,dialogue:generated.lines,voiceCues:[],voiceTimeline:null};
-   persistCurrentSceneDialogueToMetadata(locale);
+   // Persist a different scene's live editor, but never overwrite the generated lines
+   // with the still-empty editor when the generated scene is the active scene.
+   if(sceneIndex!==resolvedIndex)persistCurrentSceneDialogueToMetadata(locale);
    const saved=writeLocalStorage('dravex-cartoon-draft',JSON.stringify({
     idea:$('idea').value,character:$('character').value,style:$('style').value,canvasFormat:activeCanvasFormat,imageQuality:$('imageQuality').value,duration:$('duration').value,
     language:$('language').value,uiLanguage:uiLang,titles,descriptions,sceneMetadata,characterBible,sceneIndex
@@ -236,7 +238,7 @@ universalCapabilityRegistry.register({
   if(targets.allScenes){
    const liveIds=sceneMetadata.map(meta=>String(meta?.id||''));
    if(liveIds.length!==expectedSceneIds.size||liveIds.some(id=>!expectedSceneIds.has(id)))throw new Error('The storyboard changed during all-scene dialogue generation. Completed scene dialogue was saved, but the batch must be reviewed.');
-   const missing=selectScenesMissingDialogue(sceneMetadata).map(item=>item.index+1);
+   const missing=selectScenesMissingDialogue(sceneMetadata,locale).map(item=>item.index+1);
    if(missing.length)throw new Error('Dialogue generation is incomplete for scene(s): '+missing.join(', ')+'.');
   }
   return {type:'scene-dialogue',sceneIds:completed.map(item=>item.sceneId),lineCount:completed.reduce((sum,item)=>sum+item.lineCount,0),scenes:completed.length,local:true,persistedInDraft:completed.every(item=>item.persistedInDraft)};
@@ -278,6 +280,7 @@ universalCapabilityRegistry.register(createUniversalRemoteVideoCapability({
 universalCapabilityRegistry.register(createUniversalFilmCompositionCapability({
  getSceneReport:()=>buildSceneMediaReport(sceneMetadata,new Set([...sceneVideoCache].filter(([,entry])=>isSceneVideoDecoded(entry?.video)).map(([key])=>key))),
  composeFilm:async({signal,reportProgress,sceneCount})=>{
+  persistCurrentSceneDialogueToMetadata(storyLanguage());
   const result=await exportFilm({signal,requireAllVideos:true,download:true,onProgress:detail=>reportProgress?.(detail?.phase==='recording'?'Recording final film: '+detail.percent+'%':detail?.phase==='scene'?'Composing scene '+(detail.sceneIndex+1)+' / '+detail.sceneCount:String(detail||''))});
   if(result?.status!=='completed')throw new Error(result?.reason||'Full-film WebM composition did not complete.');
   if(result.sceneCount!==sceneCount)throw new Error('The number of exported scenes changed during full-film composition.');
@@ -834,8 +837,10 @@ async function startSceneVoicePreview(index=sceneIndex){
  const previous=previewVoiceSession;previewVoiceSession=null;previewMouthTracks=[];previewMouthOriginTimeMs=null;
  if(previous)await previous.cleanup().catch(error=>console.warn("DRAVEX previous voice preview cleanup failed:",error));
  if(!playing||index!==sceneIndex)return;
- const meta=sceneMetadata[index]||{},cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
- if(!cues.length)return;
+ const meta=sceneMetadata[index]||{};
+ const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+ const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+ if(!speechPlan.voiceRequested||!voiceArtifactsMatchDialogue(meta,storyLanguage())||!cues.length)return;
  let pendingSession=null;
  try{
   if(!sceneVoiceStorage)sceneVoiceStorage=createVoiceAudioStorage();
@@ -1592,7 +1597,7 @@ const imagePrompt=$('sceneImagePrompt').value.trim()||description;
 const motionPrompt=$('sceneMotionPrompt').value.trim()||description;
 const characters=normalizeSceneCast($('sceneCharacters').value,sceneMetadata[sceneIndex]?.characters);
 titles[sceneIndex]=title;descriptions[sceneIndex]=description;
-const previousDialogue=formatDialogueLines(sceneMetadata[sceneIndex]?.dialogue);const nextDialogue=$('sceneDialogue').value.trim();const dialogueChanged=previousDialogue!==nextDialogue;sceneMetadata[sceneIndex]={...(sceneMetadata[sceneIndex]||{}),title,description,characters,dialogue:parseDialogueLines($('sceneDialogue').value,storyLanguage()),voiceCues:dialogueChanged?[]:(sceneMetadata[sceneIndex]?.voiceCues||[]),voiceTimeline:dialogueChanged?null:(sceneMetadata[sceneIndex]?.voiceTimeline||null),prompt:imagePrompt,imagePrompt,visibleAction:motionPrompt,motionPrompt,camera:$('sceneCamera').value.trim(),startState:$('sceneStartState').value.trim(),endState:$('sceneEndState').value.trim(),negativePrompt:$('sceneNegativePrompt').value.trim(),continuityLock:$('sceneContinuityLock').value.trim()};if(currentStoryboardPlan)currentStoryboardPlan={...currentStoryboardPlan,scenes:sceneMetadata,eventChain:buildStoryEventChain(sceneMetadata)};
+const dialogueScene=syncSceneDialogueDraft(sceneMetadata[sceneIndex]||{},parseDialogueLines($('sceneDialogue').value,storyLanguage()));sceneMetadata[sceneIndex]={...dialogueScene,title,description,characters,prompt:imagePrompt,imagePrompt,visibleAction:motionPrompt,motionPrompt,camera:$('sceneCamera').value.trim(),startState:$('sceneStartState').value.trim(),endState:$('sceneEndState').value.trim(),negativePrompt:$('sceneNegativePrompt').value.trim(),continuityLock:$('sceneContinuityLock').value.trim()};if(currentStoryboardPlan)currentStoryboardPlan={...currentStoryboardPlan,scenes:sceneMetadata,eventChain:buildStoryEventChain(sceneMetadata)};
 $('sceneLabel').textContent=(storyLabels[storyLanguage()]||'Scene')+' '+(sceneIndex+1)+' · '+title;
 renderScenes();syncSceneEditor();updateStoryQA();if(!playing)draw();$('status').textContent=(sceneEditorLabels[uiLang]||sceneEditorLabels.en).updated
 };
@@ -1850,7 +1855,14 @@ function persistCurrentSceneDialogueToMetadata(locale=storyLanguage()){
  const currentSceneId=String(sceneMetadata[sceneIndex]?.id||'');
  const currentIndex=sceneMetadata.findIndex(scene=>scene&&String(scene.id||'')===currentSceneId);
  const currentLines=parseDialogueLines($('sceneDialogue').value,locale);
- if(currentIndex>=0&&currentLines.length)sceneMetadata[currentIndex]={...sceneMetadata[currentIndex],dialogue:currentLines};
+ if(currentIndex>=0){
+  const previous=sceneMetadata[currentIndex];
+  const synchronized=syncSceneDialogueDraft(previous,currentLines);
+  if(synchronized!==previous){
+   sceneMetadata[currentIndex]=synchronized;
+   if(currentIndex===sceneIndex)void renderSceneVoiceAudio();
+  }
+ }
  return currentIndex;
 }
 
@@ -1877,7 +1889,7 @@ function isLocalSceneVoiceEngineLoaded(){
 function sceneDialogueLinesAt(index,locale=storyLanguage(),currentText=$('sceneDialogue').value,currentSceneId=String(sceneMetadata[sceneIndex]?.id||'')){
  const meta=sceneMetadata[index]||{};
  const id=String(meta.id||'');
- const source=id&&id===currentSceneId&&String(currentText||'').trim()?currentText:formatDialogueLines(meta.dialogue);
+ const source=id&&id===currentSceneId?String(currentText??''):formatDialogueLines(meta.dialogue);
  return parseDialogueLines(source,locale);
 }
 
@@ -1898,6 +1910,8 @@ function isLocalSceneVoiceReady({step}={}){
 
 async function generateSceneVoicesForCurrentScene({signal,onProgress=()=>{},step=null}={}){
  const locale=storyLanguage();
+ // Treat the visible editor as authoritative, including an intentionally cleared field.
+ persistCurrentSceneDialogueToMetadata(locale);
  const currentSceneId=String(sceneMetadata[sceneIndex]?.id||'');
  const currentDialogueText=$('sceneDialogue').value;
  const targetResolution=resolveUniversalVoiceTargets(step,sceneMetadata,sceneIndex);
@@ -1910,6 +1924,7 @@ async function generateSceneVoicesForCurrentScene({signal,onProgress=()=>{},step
  }
  if(!targetIndices.length)throw new Error(voiceText('Нет сцен для озвучивания.','There are no scenes to voice.'));
  const targets=targetIndices.map(index=>({sceneId:String(sceneMetadata[index]?.id||''),dialogue:sceneDialogueLinesAt(index,locale,currentDialogueText,currentSceneId)}));
+ if(targets.some(target=>!target.dialogue.length))throw new Error(voiceText('Добавь реплики в выбранную сцену перед озвучиванием.','Add dialogue to the selected scene before generating voices.'));
  const engine=getSceneVoiceEngine();
  if(!engine.status.loaded||engine.status.locale!==locale)throw new Error(voiceText('Сначала загрузи модель для выбранного языка.','Load the model for the selected language first.'));
  if(signal?.aborted)throw new DOMException('Voice generation was cancelled.','AbortError');
@@ -2404,6 +2419,7 @@ $('makeFilm').addEventListener('click',async()=>{
   }
   return;
  }
+ persistCurrentSceneDialogueToMetadata(storyLanguage());
  const speechPlan=resolveAutomaticSpeechTasks({request,scenes:sceneMetadata,language:storyLanguage()});
  let speechController=null;
  const speechPreparation=await runOptionalSpeechPreparation({
@@ -3511,9 +3527,10 @@ $('generateFullFilmComfy').addEventListener('click',async()=>{
   let scenes=titles.map((title,index)=>({...sceneMetadata[index],title,description:descriptions[index]||sceneMetadata[index]?.description||''}));
   // Prepare requested dialogue and speech before spending time/quota on video generation.
   // Existing user dialogue and matching voice artifacts are preserved by the workflow.
+  persistCurrentSceneDialogueToMetadata(storyLanguage());
   const speechTasks=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
   const needsDialogue=(speechTasks.dialogueRequested||speechTasks.voiceRequested)
-   &&selectScenesMissingDialogue(sceneMetadata).length>0;
+   &&selectScenesMissingDialogue(sceneMetadata,storyLanguage()).length>0;
   // Speech is an optional production layer. Missing consent or a local model must
   // not abort otherwise-valid video rendering; cancellation still stops the film.
   const speechPreparation=await runOptionalSpeechPreparation({
@@ -3705,6 +3722,8 @@ $('generateFullFilmComfy').addEventListener('click',async()=>{
   }
   setFilmProgress(85,filmProgressText('Сцены готовы · сборка WebM','Scenes ready · assembling WebM'),filmProgressText('Все видеосцены созданы. Начинается запись итогового мультфильма.','All scene videos are ready. Final film recording is starting.'));
   status.textContent='Все '+report.total+' видеосцен готовы. Собираем итоговый мультфильм…'+persistenceNote;
+  // Re-read the active editor after long-running video generation; dialogue may have changed while clips were rendering.
+  persistCurrentSceneDialogueToMetadata(storyLanguage());
   const exportResult=await exportFilm({signal:controller.signal,requireAllVideos:true,download:true});
   if(exportResult?.status!=='completed')throw new Error(exportResult?.reason||'Final WebM export did not complete.');
  }catch(error){
@@ -3808,7 +3827,9 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
   }
   const button=$('export');
   if(button.disabled)return {status:'busy',reason:'Another film export is already running.'};
-  const exportScenes=titles.map((title,index)=>{const meta=sceneMetadata[index]||{title};const voiceDuration=Number(meta.voiceTimeline?.totalDurationMs)||0;if(voiceDuration>30000)throw new RangeError('Dialogue in scene '+(index+1)+' exceeds the 30-second scene export limit.');const requested=Number(meta.durationSeconds??meta.duration??$('duration').value)||3;return {...meta,durationSeconds:Math.max(requested,voiceDuration/1000)};});
+  const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+  const includeVoiceTracks=speechPlan.voiceRequested;
+  const exportScenes=titles.map((title,index)=>{const meta=sceneMetadata[index]||{title};const voiceMeta=includeVoiceTracks?meta:{...meta,voiceCues:[],voiceTimeline:null};const voiceDuration=includeVoiceTracks?(Number(meta.voiceTimeline?.totalDurationMs)||0):0;if(voiceDuration>30000)throw new RangeError('Dialogue in scene '+(index+1)+' exceeds the 30-second scene export limit.');const requested=Number(meta.durationSeconds??meta.duration??$('duration').value)||3;return {...voiceMeta,durationSeconds:Math.max(requested,voiceDuration/1000)};});
   const timeline=buildExportTimeline(exportScenes,$('duration').value);
   if(!timeline.segments.length){
     $('status').textContent=uiLang==='ru'?'Сначала создай раскадровку.':'Create a storyboard before exporting.';
@@ -3825,6 +3846,21 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     if(filmProgressTracking){setFilmProgress($('fullFilmProgress').value,filmProgressText('Экспорт остановлен','Export stopped'),message);filmProgressTracking=false;}
     return {status:'failed',reason:message,missingCharacterAssetCount};
   }
+  const inconsistentVoiceScene=includeVoiceTracks?timeline.segments.find(segment=>{
+    const meta=sceneMetadata[segment.sceneIndex]||{};
+    const dialogue=Array.isArray(meta.dialogue)?meta.dialogue:[];
+    const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+    return (dialogue.length>0||cues.length>0)&&!voiceArtifactsMatchDialogue(meta,storyLanguage());
+  }):null;
+  if(inconsistentVoiceScene){
+    const sceneNumber=inconsistentVoiceScene.sceneIndex+1;
+    const message=uiLang==='ru'
+      ?'Экспорт остановлен: голосовые дорожки сцены '+sceneNumber+' не соответствуют текущим репликам. Обнови реплики и заново создай озвучку.'
+      :'Export stopped: scene '+sceneNumber+' has voice tracks that do not match its current dialogue. Update the dialogue and regenerate its voices before exporting.';
+    $('status').textContent=message;
+    if(filmProgressTracking){setFilmProgress($('fullFilmProgress').value,filmProgressText('Экспорт остановлен','Export stopped'),message);filmProgressTracking=false;}
+    return {status:'failed',reason:message,sceneIndex:inconsistentVoiceScene.sceneIndex};
+  }
   button.disabled=true;
   $('audioFile').disabled=true;
   $('audioVolume').disabled=true;
@@ -3839,7 +3875,7 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
   const completion=new Promise((resolve,reject)=>{resolveCompletion=resolve;rejectCompletion=reject;});
   const settleCompletion=(handler,value)=>{if(completionSettled)return;completionSettled=true;handler(value);};
   const checkAbort=()=>{if(signal?.aborted){const error=new Error('Full-film composition was cancelled.');error.name='AbortError';throw error;}};
-  const exportSceneMetadata=()=>timeline.segments.map(segment=>sceneMetadata[segment.sceneIndex]||{});
+  const exportSceneMetadata=()=>timeline.segments.map(segment=>{const meta=sceneMetadata[segment.sceneIndex]||{};return includeVoiceTracks?meta:{...meta,voiceCues:[],voiceTimeline:null};});
   const getExportSceneVideo=(meta,index)=>{
     const sceneIndex=timeline.segments[index]?.sceneIndex??index;
     const key=String(meta?.id||('scene-index-'+sceneIndex));
@@ -3943,7 +3979,7 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     let voiceStorage=null;
     for(const segment of timeline.segments){
       const meta=sceneMetadata[segment.sceneIndex]||{};
-      const cues=Array.isArray(meta.voiceCues)?meta.voiceCues:[];
+      const cues=includeVoiceTracks&&Array.isArray(meta.voiceCues)?meta.voiceCues:[];
       if(!cues.length)continue;
       if(!meta.voiceTimeline||!Array.isArray(meta.voiceTimeline.tracks))throw new Error('Scene '+(segment.sceneIndex+1)+' has voice files but no valid voice timeline. Regenerate its dialogue.');
       if(!voiceStorage)voiceStorage=createVoiceAudioStorage();
@@ -4131,6 +4167,19 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
     return {status:signal?.aborted?'cancelled':'failed',reason:String(error?.message||'Film export failed').slice(0,500)};
   }
 }
-$('export').onclick=()=>{void exportFilm().catch(error=>{console.error('DRAVEX export failed:',error);$('status').textContent=tr('exportFailed');})};
+$('export').onclick=()=>{
+ persistCurrentSceneDialogueToMetadata(storyLanguage());
+ const hasDialogue=sceneMetadata.some(scene=>Array.isArray(scene?.dialogue)&&scene.dialogue.length>0);
+ if(hasDialogue){
+  const speechPlan=resolveAutomaticSpeechTasks({request:$('idea').value,scenes:sceneMetadata,language:storyLanguage()});
+  if(speechPlan.voiceRequested&&speechPlan.scenesMissingVoice.length){
+   $('status').textContent=uiLang==='ru'
+    ?'Экспорт остановлен: после изменения диалогов нет актуальных голосовых дорожек. Сначала создай голоса или используй «Создать готовое видео».'
+    :'Export stopped: edited dialogue has no matching voice tracks. Generate voices first or use Create film.';
+   return;
+  }
+ }
+ void exportFilm().catch(error=>{console.error('DRAVEX export failed:',error);$('status').textContent=tr('exportFailed');});
+};
 try{const saved=JSON.parse(readLocalStorage('dravex-cartoon-draft')||'null');if(saved){$('idea').value=saved.idea||$('idea').value;activeCanvasFormat=normalizeCanvasFormat(saved.canvasFormat||activeCanvasFormat);$('uiLanguage').value=saved.uiLanguage||uiLang;uiLang=saved.uiLanguage||uiLang;$('character').value=saved.character||'';$('style').value=saved.style||'Storybook';$('imageQuality').value=saved.imageQuality||'standard';$('duration').value=saved.duration||'3';$('language').value=saved.language||'en';if(Array.isArray(saved.titles)&&Array.isArray(saved.descriptions)&&saved.titles.length===saved.descriptions.length&&saved.titles.length>0&&saved.titles.length<=12){titles=saved.titles.map(v=>String(v).slice(0,80));descriptions=saved.descriptions.map(v=>String(v).slice(0,500));sceneMetadata=ensureSceneIds(Array.isArray(saved.sceneMetadata)&&saved.sceneMetadata.length===titles.length?saved.sceneMetadata.map(item=>item&&typeof item==='object'?{...item}:{}):titles.map((title,index)=>({title,description:descriptions[index],prompt:descriptions[index],visibleAction:descriptions[index],camera:''})));characterBible=Array.isArray(saved.characterBible)?saved.characterBible.filter(entry=>entry&&typeof entry==='object').slice(0,20).map(normalizeCharacterReference):[];if(!characterBible.length)characterBible=upsertCharacterReference([],{characterId:$('character').value.trim()||''});sceneIndex=Math.min(Math.max(0,Number(saved.sceneIndex)||0),titles.length-1);currentStoryboardPlan={sourceText:String(saved.idea||'').trim(),sourceLanguage:String(saved.language||$('language').value),sourceCharacter:resolveStoryProtagonist(String(saved.idea||''),$('character').value.trim(),String(saved.language||$('language').value)),proceduralDemoCharacter:saved.proceduralDemoCharacter===true,scenes:sceneMetadata,titles,descriptions,eventChain:buildStoryEventChain(sceneMetadata),automaticDirectionApplied:true}}$('status').textContent=tr('restored')}}catch(e){}
 applyCanvasFormat();applyLanguage();renderScenes();applySceneEditorLanguage();syncSceneEditor();draw();sceneVideoRestorePromise=restorePersistedSceneVideos();
