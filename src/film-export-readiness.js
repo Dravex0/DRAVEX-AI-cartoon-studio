@@ -13,9 +13,7 @@ export function validateExportTracks(stream, { audioRequired = false } = {}) {
 
 async function verifyFinalVideoFrame(video, timeoutMs) {
   const duration = Number(video.duration);
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error("Exported video has no finite, positive duration.");
-  }
+  if (!Number.isFinite(duration) || duration <= 0) return null;
   const targetTime = Math.max(0, duration - Math.min(0.1, duration / 10));
   await new Promise((resolve, reject) => {
     let settled = false;
@@ -97,7 +95,7 @@ export async function waitForExportVideoReady(blob, {
       width: video.videoWidth,
       height: video.videoHeight,
       readyState: video.readyState,
-      duration: Number(video.duration),
+      duration: Number.isFinite(Number(video.duration)) && Number(video.duration) > 0 ? Number(video.duration) : null,
       endFrameVerified: Boolean(endFrame),
       verifiedEndTime: endFrame?.verifiedTime ?? null
     };
