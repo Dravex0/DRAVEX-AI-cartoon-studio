@@ -39,3 +39,8 @@ No paid inference API or mandatory cloud inference is used. The optional caption
 ### Interaction-verification contract
 
 A semantic adapter may return `interactionEvidence` entries with `sceneId`, `actorId`, `targetId`, `observedInteraction`, `observation`, numeric `timestamp`, numeric `confidence`, and `matchedExpectedInteraction: true`. When a storyboard scene declares an interaction, the inspector requires a matching actor and target, a timestamp inside the sampled film interval, non-empty visual observation, and confidence from 0.70 through 1.00. Missing or incomplete interaction metadata cannot be silently treated as a pass. This validates the adapter's evidence contract; the current image-caption model does not produce this evidence and therefore cannot verify interactions.
+
+
+### Per-phase action verification
+
+Authored timeline phases are normalized with a stable phase ID, phase type, actor, description, and normalized scene-time interval (0–1). An adapter that claims semantic verification must return one phaseEvidence item for every valid expected phase: matching scene ID, phase ID and actor ID; a normalized phaseProgress inside that phase's interval; a concrete observed action and visual observation; confidence from 0.70 through 1.00; and matchedExpectedPhase: true. Missing beats, wrong actors, or evidence placed in another phase's time interval keep semantic verification incomplete. This is an evidence-contract gate, not a substitute for a capable vision model; the existing caption model does not generate phase evidence.
