@@ -17,6 +17,8 @@ test("video inspector measures decoded frames and reports coverage", () => {
   assert.equal(report.coverage.sampledSpanSeconds, 1);
   assert.equal(report.semantic.status, "not-configured");
   assert.equal(report.semantic.verified, false);
+  assert.equal(report.status, "incomplete");
+  assert.equal(report.evidenceComplete, false);
 });
 
 test("video inspector flags near-black and low-detail frames", () => {
@@ -71,4 +73,21 @@ test("video inspector rejects missing frames and invalid RGBA buffers", () => {
 test("inspectVideoElement requires finite duration instead of pretending an Infinity-duration file was fully checked", async () => {
   const video = { addEventListener() {}, removeEventListener() {}, duration: Infinity, readyState: 2, videoWidth: 16, videoHeight: 16 };
   await assert.rejects(() => inspectVideoElement(video), /finite positive video duration/);
+});
+
+test("video inspector never reports complete when requested audio evidence is missing", () => {
+  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)], audioExpected: true });
+  assert.equal(report.status, "incomplete");
+  assert.equal(report.evidenceComplete, false);
+});
+
+test("video inspector reports passed only when semantic and required audio evidence are verified", () => {
+  const report = analyzeVideoEvidence({
+    frames: [frame(0), frame(1)],
+    audioExpected: true,
+    audio: { sampleRate: 48000, channels: [new Float32Array(64).fill(0.1)] },
+    semanticAnalysis: { status: "analyzed", verified: true, checkedCharacters: 1, checkedActions: 1 }
+  });
+  assert.equal(report.status, "passed");
+  assert.equal(report.evidenceComplete, true);
 });
