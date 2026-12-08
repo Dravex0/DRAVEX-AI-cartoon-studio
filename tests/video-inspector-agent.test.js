@@ -10,8 +10,20 @@ function frame(timestamp, color = [80, 120, 160]) {
   return { timestamp, width: 4, height: 4, data };
 }
 
+function detailedFrame(timestamp, color = [80, 120, 160]) {
+  const sample = frame(timestamp, color);
+  for (let pixel = 0; pixel < 16; pixel += 1) {
+    const offset = pixel * 4;
+    const variation = pixel % 2 === 0 ? -24 : 24;
+    sample.data[offset] = Math.max(0, Math.min(255, color[0] + variation));
+    sample.data[offset + 1] = Math.max(0, Math.min(255, color[1] + variation));
+    sample.data[offset + 2] = Math.max(0, Math.min(255, color[2] + variation));
+  }
+  return sample;
+}
+
 test("video inspector measures decoded frames and reports coverage", () => {
-  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1, [100, 140, 180])] });
+  const report = analyzeVideoEvidence({ frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])] });
   assert.equal(report.agent, "DRAVEX Video Inspector");
   assert.equal(report.coverage.sampledFrames, 2);
   assert.equal(report.coverage.sampledSpanSeconds, 1);
@@ -76,14 +88,14 @@ test("inspectVideoElement requires finite duration instead of pretending an Infi
 });
 
 test("video inspector never reports complete when requested audio evidence is missing", () => {
-  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)], audioExpected: true });
+  const report = analyzeVideoEvidence({ frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])], audioExpected: true });
   assert.equal(report.status, "incomplete");
   assert.equal(report.evidenceComplete, false);
 });
 
 test("video inspector reports passed only when semantic and required audio evidence are verified", () => {
   const report = analyzeVideoEvidence({
-    frames: [frame(0), frame(1)],
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
     audioExpected: true,
     audio: { sampleRate: 48000, channels: [new Float32Array(64).fill(0.1)] },
     semanticAnalysis: { status: "analyzed", verified: true, checkedCharacters: 1, checkedActions: 1 }
