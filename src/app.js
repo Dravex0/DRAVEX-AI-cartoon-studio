@@ -4028,7 +4028,9 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
         const url=URL.createObjectURL(blob);
         if(finalFilmObjectUrl)URL.revokeObjectURL(finalFilmObjectUrl);
         finalFilmObjectUrl=url;
-        $('finalFilmPlayer').src=url;$('finalFilmPlayer').hidden=false;$('finalFilmResult').hidden=false;$('finalFilmDownload').href=url;
+        $('finalFilmPlayer').src=url;
+        $('finalFilmPlayer').dataset.audioExpected=String(Boolean(musicFile||voiceTracks.length));
+        $('finalFilmPlayer').hidden=false;$('finalFilmResult').hidden=false;$('finalFilmDownload').href=url;
         const anchor=document.createElement('a');
         anchor.href=url;
         anchor.download=$('finalFilmDownload').download||'dravex-cartoon-film.webm';
@@ -4147,7 +4149,36 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
   reportNode.hidden = false;
   reportNode.textContent = 'DRAVEX Video Inspector: анализ кадров…';
   try {
-    const report = await inspectVideoElement(player, { expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null });
+    let audioEvidence = null;
+    let audioDecodeNote = '';
+    const audioExpected = player.dataset.audioExpected === 'true';
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      let decodeContext;
+      try {
+        const mediaResponse = await fetch(player.currentSrc);
+        if (!mediaResponse.ok) throw new Error('Не удалось прочитать локальный WebM-файл.');
+        const mediaBytes = await mediaResponse.arrayBuffer();
+        decodeContext = new AudioContextClass();
+        const decodedAudio = await decodeContext.decodeAudioData(mediaBytes);
+        audioEvidence = {
+          sampleRate: decodedAudio.sampleRate,
+          durationSeconds: decodedAudio.duration,
+          channels: Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) => decodedAudio.getChannelData(channel))
+        };
+      } catch (audioError) {
+        audioDecodeNote = String(audioError?.message || audioError);
+      } finally {
+        if (decodeContext) await decodeContext.close().catch(() => {});
+      }
+    } else {
+      audioDecodeNote = 'Web Audio API недоступен в этом браузере.';
+    }
+    const report = await inspectVideoElement(player, {
+      expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null,
+      audioEvidence,
+      audioExpected
+    });
     const lines = [
       `Статус: ${report.status}`,
       `Проверено кадров: ${report.coverage.sampledFrames}`,
@@ -4155,7 +4186,8 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Почти чёрные кадры: ${report.visual.nearBlackFrameCount}`,
       `Кадры с низкой детализацией: ${report.visual.lowDetailFrameCount}`,
       `Подозрительно неподвижные пары: ${report.visual.possiblyFrozenPairs}`,
-      `Звук: ${report.audio.status === 'not-provided' ? 'не анализировался — PCM ещё не подключён' : report.audio.status}`,
+      `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
+      ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
       `Понимание персонажей и действий: ${report.semantic.verified ? 'проверено моделью' : 'не проверено — локальная vision-модель не подключена'}`,
       ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
     ];
