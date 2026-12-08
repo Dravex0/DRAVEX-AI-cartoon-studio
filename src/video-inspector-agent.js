@@ -1,0 +1,265 @@
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+function luminance(r, g, b) {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function inspectFrame(frame) {
+  const { width, height, data } = frame || {};
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1 ||
+      !data || data.length !== width * height * 4) {
+    throw new TypeError("Each inspection frame must contain valid RGBA pixel data.");
+  }
+  let dark = 0;
+  let sum = 0;
+  let sumSquares = 0;
+  const pixels = width * height;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const y = luminance(data[offset], data[offset + 1], data[offset + 2]);
+    if (y <= 8) dark += 1;
+    sum += y;
+    sumSquares += y * y;
+  }
+  const mean = sum / pixels;
+  return {
+    timestamp: Number(frame.timestamp) || 0,
+    width,
+    height,
+    darkPixelRatio: dark / pixels,
+    meanLuminance: mean,
+    luminanceVariance: Math.max(0, sumSquares / pixels - mean * mean)
+  };
+}
+
+function normalizeAudioEvidence(audio) {
+  if (!audio) return { status: "not-provided" };
+  const channels = Array.isArray(audio.channels) ? audio.channels : [];
+  if (!channels.length || !Number.isFinite(audio.sampleRate) || audio.sampleRate <= 0) {
+    return { status: "invalid-evidence" };
+  }
+  let sumSquares = 0;
+  let peak = 0;
+  let samples = 0;
+  let silentSamples = 0;
+  let clippedSamples = 0;
+  for (const channel of channels) {
+    if (!channel || typeof channel.length !== "number") continue;
+    for (let index = 0; index < channel.length; index += 1) {
+      const value = Number(channel[index]);
+      if (!Number.isFinite(value)) continue;
+      const absolute = Math.abs(value);
+      sumSquares += value * value;
+      peak = Math.max(peak, absolute);
+      if (absolute < 0.001) silentSamples += 1;
+      if (absolute >= 0.999) clippedSamples += 1;
+      samples += 1;
+    }
+  }
+  if (!samples) return { status: "invalid-evidence" };
+  return {
+    status: "analyzed",
+    sampleRate: audio.sampleRate,
+    durationSeconds: Number.isFinite(audio.durationSeconds) ? audio.durationSeconds : null,
+    rms: Math.sqrt(sumSquares / samples),
+    peak,
+    silenceRatio: silentSamples / samples,
+    clippingRatio: clippedSamples / samples
+  };
+}
+
+/**
+ * Analyze measured frame/audio evidence. This module never claims semantic
+ * character/action recognition unless a real vision adapter supplies it.
+ */
+export function analyzeVideoEvidence({
+  frames = [],
+  audio = null,
+  expectedDurationSeconds = null,
+  expectedSceneCount = null,
+  sceneBoundaries = [],
+  semanticAnalysis = null
+} = {}) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    throw new TypeError("At least one decoded frame is required for video inspection.");
+  }
+  const inspected = frames.map(inspectFrame).sort((a, b) => a.timestamp - b.timestamp);
+  const findings = [];
+  const first = inspected[0];
+  const last = inspected[inspected.length - 1];
+  const duration = Math.max(0, last.timestamp - first.timestamp);
+  const darkFrames = inspected.filter(frame => frame.darkPixelRatio >= 0.985);
+  const lowDetailFrames = inspected.filter(frame => frame.luminanceVariance < 2);
+  let frozenPairs = 0;
+  for (let index = 1; index < inspected.length; index += 1) {
+    const previous = inspected[index - 1];
+    const current = inspected[index];
+    if (current.timestamp > previous.timestamp && current.meanLuminance === previous.meanLuminance &&
+        current.luminanceVariance === previous.luminanceVariance &&
+        current.darkPixelRatio === previous.darkPixelRatio) frozenPairs += 1;
+  }
+  if (darkFrames.length) findings.push({
+    code: "near-black-frames", severity: "warning", count: darkFrames.length,
+    message: "One or more sampled frames are almost entirely black; inspect these timestamps."
+  });
+  if (lowDetailFrames.length) findings.push({
+    code: "low-detail-frames", severity: "warning", count: lowDetailFrames.length,
+    message: "One or more sampled frames have very little luminance variation."
+  });
+  if (frozenPairs) findings.push({
+    code: "possibly-frozen-video", severity: "warning", count: frozenPairs,
+    message: "Consecutive sampled frames have identical luminance statistics; visual review is required."
+  });
+  if (Number.isFinite(expectedDurationSeconds) && expectedDurationSeconds > 0 &&
+      duration > 0 && Math.abs(duration - expectedDurationSeconds) > Math.max(1, expectedDurationSeconds * 0.15)) {
+    findings.push({
+      code: "duration-mismatch", severity: "warning",
+      expected: expectedDurationSeconds, sampled: duration,
+      message: "Sampled frame span differs materially from the expected film duration."
+    });
+  }
+  if (Number.isInteger(expectedSceneCount) && expectedSceneCount > 0 &&
+      Array.isArray(sceneBoundaries) && sceneBoundaries.length > 0 &&
+      sceneBoundaries.length !== expectedSceneCount) {
+    findings.push({
+      code: "scene-boundary-count-mismatch", severity: "warning",
+      expected: expectedSceneCount, actual: sceneBoundaries.length,
+      message: "The supplied scene-boundary evidence does not match the storyboard scene count."
+    });
+  }
+  const audioReport = normalizeAudioEvidence(audio);
+  if (audioReport.status === "analyzed") {
+    if (audioReport.rms < 0.001) findings.push({
+      code: "audio-nearly-silent", severity: "warning",
+      message: "The supplied audio samples are effectively silent."
+    });
+    if (audioReport.clippingRatio > 0.01) findings.push({
+      code: "audio-clipping", severity: "warning",
+      ratio: audioReport.clippingRatio,
+      message: "A significant portion of supplied audio samples is clipped."
+    });
+  }
+  const semantic = semanticAnalysis && semanticAnalysis.status === "analyzed"
+    ? semanticAnalysis
+    : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
+  return {
+    agent: "DRAVEX Video Inspector",
+    version: 1,
+    status: findings.some(item => item.severity === "error") ? "failed" : findings.length ? "review" : "measured-checks-passed",
+    coverage: {
+      sampledFrames: inspected.length,
+      firstTimestamp: first.timestamp,
+      lastTimestamp: last.timestamp,
+      sampledSpanSeconds: duration,
+      frameDimensions: { width: first.width, height: first.height },
+      audio: audioReport.status
+    },
+    visual: {
+      nearBlackFrameCount: darkFrames.length,
+      lowDetailFrameCount: lowDetailFrames.length,
+      possiblyFrozenPairs: frozenPairs,
+      samples: inspected
+    },
+    audio: audioReport,
+    semantic,
+    findings
+  };
+}
+
+function waitForSeek(video, target, timeoutMs, signal) {
+  if (Math.abs(Number(video.currentTime) - target) < 0.025 && video.readyState >= 2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("error", onError);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onSeeked = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error(video.error?.message || "Video decode failed during inspection seek.")); };
+    const onAbort = () => {
+      cleanup();
+      const error = new Error("Video inspection was aborted.");
+      error.name = "AbortError";
+      reject(error);
+    };
+    video.addEventListener("seeked", onSeeked, { once: true });
+    video.addEventListener("error", onError, { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => { cleanup(); reject(new Error("Timed out seeking during video inspection.")); }, timeoutMs);
+    try { video.currentTime = target; } catch (error) { cleanup(); reject(error); }
+  });
+}
+
+/**
+ * The agent's "hands and eyes": it seeks through a decoded HTMLVideoElement
+ * and captures actual RGBA frames. Audio and semantic adapters are explicit
+ * inputs; absent adapters are reported as unverified, never simulated.
+ */
+export async function inspectVideoElement(video, {
+  sampleIntervalSeconds = 1,
+  maxSamples = 120,
+  timeoutMs = 10000,
+  signal,
+  audioEvidence = null,
+  expectedDurationSeconds = null,
+  expectedSceneCount = null,
+  sceneBoundaries = [],
+  semanticAnalyzer = null,
+  captureFrame = element => {
+    const canvas = document.createElement("canvas");
+    canvas.width = element.videoWidth;
+    canvas.height = element.videoHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Canvas 2D context is unavailable for video inspection.");
+    context.drawImage(element, 0, 0, canvas.width, canvas.height);
+    return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+  }
+} = {}) {
+  if (!video || typeof video.addEventListener !== "function" || typeof video.removeEventListener !== "function") {
+    throw new TypeError("A decoded HTMLVideoElement is required.");
+  }
+  if (!Number.isFinite(sampleIntervalSeconds) || sampleIntervalSeconds <= 0 ||
+      !Number.isInteger(maxSamples) || maxSamples < 2 ||
+      !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError("Invalid video inspection sampling options.");
+  }
+  if (signal?.aborted) {
+    const error = new Error("Video inspection was aborted.");
+    error.name = "AbortError";
+    throw error;
+  }
+  const duration = Number(video.duration);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error("A finite positive video duration is required for full timeline inspection.");
+  }
+  if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+    throw new Error("Video must have a decoded frame before inspection starts.");
+  }
+  const originalTime = Number(video.currentTime) || 0;
+  const intervals = Math.min(maxSamples - 1, Math.ceil(duration / sampleIntervalSeconds));
+  const frames = [];
+  try {
+    for (let index = 0; index <= intervals; index += 1) {
+      if (signal?.aborted) {
+        const error = new Error("Video inspection was aborted.");
+        error.name = "AbortError";
+        throw error;
+      }
+      const timestamp = index === intervals ? Math.max(0, duration - 0.05) : Math.min(duration - 0.05, index * duration / intervals);
+      await waitForSeek(video, timestamp, timeoutMs, signal);
+      const frame = captureFrame(video);
+      frames.push({ ...frame, timestamp });
+    }
+    let semanticAnalysis = null;
+    if (typeof semanticAnalyzer === "function") {
+      semanticAnalysis = await semanticAnalyzer({ frames, expectedSceneCount, sceneBoundaries, signal });
+    }
+    return analyzeVideoEvidence({
+      frames, audio: audioEvidence, expectedDurationSeconds: expectedDurationSeconds ?? duration,
+      expectedSceneCount, sceneBoundaries, semanticAnalysis
+    });
+  } finally {
+    try { await waitForSeek(video, Math.min(originalTime, duration - 0.05), timeoutMs, signal); } catch {}
+  }
+}
