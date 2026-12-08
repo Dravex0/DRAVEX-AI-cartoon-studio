@@ -11,6 +11,18 @@ function makeFrame(timestamp, width = 2, height = 2) {
   return { timestamp, width, height, data };
 }
 
+function makeDetailedFrame(timestamp, reverse = false) {
+  const frame = makeFrame(timestamp);
+  for (let pixel = 0; pixel < 4; pixel += 1) {
+    const value = (pixel % 2 === 0) !== reverse ? 60 : 180;
+    const offset = pixel * 4;
+    frame.data[offset] = value;
+    frame.data[offset + 1] = value;
+    frame.data[offset + 2] = value;
+  }
+  return frame;
+}
+
 function makeCanvasFactory() {
   const canvases = [];
   const factory = () => {
@@ -120,7 +132,7 @@ test("local captioner honors cancellation before inference and after model outpu
 
 test("inspector reports local captions as observations, never verified action understanding", () => {
   const report = analyzeVideoEvidence({
-    frames: [makeFrame(0), makeFrame(1)],
+    frames: [makeDetailedFrame(0), makeDetailedFrame(1, true)],
     semanticAnalysis: {
       status: "observed",
       verified: false,
