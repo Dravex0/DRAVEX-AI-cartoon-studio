@@ -20,9 +20,19 @@ function inspectFrame(frame) {
     if (y <= 8) dark += 1;
     sum += y;
     sumSquares += y * y;
-    for (let channel = 0; channel < 3; channel += 1) {
-      pixelHash ^= data[offset + channel];
-      pixelHash = Math.imul(pixelHash, 16777619);
+  }
+  // Hash a uniform 32x32-or-smaller grid so 1080p inspection stays responsive.
+  const gridWidth = Math.min(32, width);
+  const gridHeight = Math.min(32, height);
+  for (let gy = 0; gy < gridHeight; gy += 1) {
+    const y = Math.min(height - 1, Math.floor((gy + 0.5) * height / gridHeight));
+    for (let gx = 0; gx < gridWidth; gx += 1) {
+      const x = Math.min(width - 1, Math.floor((gx + 0.5) * width / gridWidth));
+      const offset = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel += 1) {
+        pixelHash ^= data[offset + channel];
+        pixelHash = Math.imul(pixelHash, 16777619);
+      }
     }
   }
   const mean = sum / pixels;
@@ -214,6 +224,7 @@ export async function inspectVideoElement(video, {
   expectedSceneCount = null,
   sceneBoundaries = [],
   semanticAnalyzer = null,
+  audioExpected = false,
   captureFrame = element => {
     const canvas = document.createElement("canvas");
     canvas.width = element.videoWidth;
@@ -265,7 +276,7 @@ export async function inspectVideoElement(video, {
     }
     return analyzeVideoEvidence({
       frames, audio: audioEvidence, expectedDurationSeconds: expectedDurationSeconds ?? duration,
-      expectedSceneCount, sceneBoundaries, semanticAnalysis
+      expectedSceneCount, sceneBoundaries, semanticAnalysis, audioExpected
     });
   } finally {
     try { await waitForSeek(video, Math.min(originalTime, duration - 0.05), timeoutMs, signal); } catch {}
