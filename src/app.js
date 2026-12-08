@@ -4202,8 +4202,16 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
     } else {
       audioDecodeNote = 'Web Audio API недоступен в этом браузере.';
     }
+    const expectedActions = sceneMetadata.map((scene, index) => ({
+      sceneId: String(scene?.id || ('scene_' + (index + 1))),
+      sceneIndex: index,
+      action: String(scene?.motionPrompt || scene?.visibleAction || scene?.description || '').trim(),
+      actors: Array.isArray(scene?.characters) ? scene.characters : [],
+      camera: String(scene?.camera || '')
+    })).filter(item => item.action);
     const report = await inspectVideoElement(player, {
       expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null,
+      expectedActions,
       audioEvidence,
       audioExpected,
       semanticAnalyzer: localVideoCaptioner.status.loaded
@@ -4220,8 +4228,10 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Изменение изображения: ${report.visual.motion.status === 'visible-change' ? 'движение/изменения обнаружены' : report.visual.motion.status === 'likely-static' ? 'очень мало изменений · проверьте вручную' : 'не удалось оценить'} · среднее изменение ${(report.visual.motion.meanPixelChange * 100).toFixed(2)}%`,
       `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
       ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
-      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : 'модель описания кадров не подключена'),
+      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : report.semantic.status === 'unverified' ? 'действия не подтверждены доказательствами' : 'модель описания кадров не подключена'),
       ...(report.semantic.status === 'unavailable' ? ['Причина ошибки модели: ' + report.semantic.message] : []),
+      'Ожидаемых действий из раскадровки: ' + expectedActions.length,
+      ...(report.semantic.status === 'unverified' ? ['Модель не предоставила достаточные доказательства по каждому действию сцены.'] : []),
       'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
       ...(report.semantic.observations || []).map(item => 'Кадр ' + (item.timestamp === null ? '?' : item.timestamp.toFixed(2)) + ' сек.: ' + item.caption),
       ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
