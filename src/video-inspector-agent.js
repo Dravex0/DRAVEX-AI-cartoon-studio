@@ -311,17 +311,42 @@ export function analyzeVideoEvidence({
         matchedExpectedAction: item?.matchedExpectedAction === true
       }))
     : [];
+  const interactionEvidence = Array.isArray(semanticAnalysis?.interactionEvidence)
+    ? semanticAnalysis.interactionEvidence.slice(0, 50).map(item => ({
+        sceneId: String(item?.sceneId || "").slice(0, 120),
+        actorId: String(item?.actorId || "").trim().slice(0, 120),
+        targetId: String(item?.targetId || "").trim().slice(0, 120),
+        observedInteraction: String(item?.observedInteraction || "").trim().slice(0, 500),
+        observation: String(item?.observation || "").trim().slice(0, 500),
+        timestamp: Number.isFinite(item?.timestamp) ? item.timestamp : null,
+        confidence: Number.isFinite(item?.confidence) ? item.confidence : null,
+        matchedExpectedInteraction: item?.matchedExpectedInteraction === true
+      }))
+    : [];
+  const evidenceInFilmRange = evidence => Number.isFinite(evidence.timestamp) &&
+    evidence.timestamp >= first.timestamp && evidence.timestamp <= last.timestamp &&
+    Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 && evidence.confidence <= 1 &&
+    Boolean(evidence.observation);
   const actionEvidenceComplete = expectedActionList.length > 0 && expectedActionList.every(expected =>
     actionEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
-      evidence.matchedExpectedAction && Number.isFinite(evidence.timestamp) &&
-      evidence.timestamp >= first.timestamp && evidence.timestamp <= last.timestamp &&
-      Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 && evidence.confidence <= 1 &&
-      Boolean(evidence.observedAction) && Boolean(evidence.observation) &&
+      evidence.matchedExpectedAction && evidenceInFilmRange(evidence) &&
+      Boolean(evidence.observedAction) &&
       (!expected.actors.length || expected.actors.some(actor => actor.toLocaleLowerCase() === evidence.actorId.toLocaleLowerCase())))
+  );
+  const expectedInteractions = expectedActionList.filter(expected =>
+    expected.interaction?.type && expected.interaction?.actorId && expected.interaction?.targetId
+  );
+  const interactionEvidenceComplete = expectedInteractions.every(expected =>
+    interactionEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
+      evidence.matchedExpectedInteraction &&
+      evidence.actorId.toLocaleLowerCase() === expected.interaction.actorId.toLocaleLowerCase() &&
+      evidence.targetId.toLocaleLowerCase() === expected.interaction.targetId.toLocaleLowerCase() &&
+      evidenceInFilmRange(evidence) && Boolean(evidence.observedInteraction))
   );
   const semanticVerified = semanticAnalysis?.status === "analyzed" &&
     semanticAnalysis.verified === true && Number.isInteger(semanticAnalysis.checkedActions) &&
-    semanticAnalysis.checkedActions >= expectedActionList.length && actionEvidenceComplete;
+    semanticAnalysis.checkedActions >= expectedActionList.length && actionEvidenceComplete &&
+    interactionEvidenceComplete;
   const semantic = semanticAnalysis?.status === "observed" && validObservations.length
     ? {
         status: "observed",
@@ -341,14 +366,14 @@ export function analyzeVideoEvidence({
           message: String(semanticAnalysis.message || "The optional vision model could not analyze the sampled frames.").slice(0, 500)
         }
       : semanticVerified
-        ? { ...semanticAnalysis, actionEvidence }
+        ? { ...semanticAnalysis, actionEvidence, interactionEvidence }
         : semanticAnalysis?.status === "analyzed"
           ? {
               status: "unverified",
               verified: false,
               checkedActions: Number.isInteger(semanticAnalysis.checkedActions) ? semanticAnalysis.checkedActions : 0,
               actionEvidence,
-              message: "The vision adapter did not provide complete scene-linked action evidence at confidence 0.70 or higher for every expected action."
+              message: "The vision adapter did not provide complete scene-linked action and interaction evidence at confidence 0.70 or higher for every expected action."
             }
           : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
   const hasWarnings = findings.length > 0;
