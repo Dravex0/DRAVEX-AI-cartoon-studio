@@ -284,8 +284,10 @@ export async function inspectVideoElement(video, {
     throw new Error("Video must have a decoded frame before inspection starts.");
   }
   const originalTime = Number(video.currentTime) || 0;
+  const wasPaused = Boolean(video.paused);
   const intervals = Math.min(maxSamples - 1, Math.ceil(duration / sampleIntervalSeconds));
   const frames = [];
+  video.pause?.();
   try {
     for (let index = 0; index <= intervals; index += 1) {
       if (signal?.aborted) {
@@ -307,6 +309,12 @@ export async function inspectVideoElement(video, {
       expectedSceneCount, sceneBoundaries, semanticAnalysis, audioExpected
     });
   } finally {
-    try { await waitForSeek(video, Math.min(originalTime, duration - 0.05), timeoutMs, signal); } catch {}
+    // Restore the player's position even when inspection is cancelled; do not
+    // reuse an already-aborted signal for cleanup, and preserve playback state.
+    try { await waitForSeek(video, Math.min(originalTime, duration - 0.05), timeoutMs); } catch {}
+    if (!wasPaused) {
+      const playback = video.play?.();
+      if (playback && typeof playback.catch === "function") playback.catch(() => {});
+    }
   }
 }
