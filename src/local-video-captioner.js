@@ -105,6 +105,7 @@ export function createLocalVideoCaptioner({
   let pipeline = null;
   let backend = null;
   let loading = null;
+  let loadingBackend = null;
   let disposed = false;
 
   return Object.freeze({
@@ -127,7 +128,11 @@ export function createLocalVideoCaptioner({
         if (backend !== requestedBackend) throw new Error("Caption model is already loaded on a different backend.");
         return this.status;
       }
-      if (loading) return loading;
+      if (loading) {
+        if (loadingBackend !== requestedBackend) throw new Error("A different caption model backend is already loading.");
+        return loading;
+      }
+      loadingBackend = requestedBackend;
       loading = (async () => {
         const options = {
           dtype: requestedBackend === "webgpu" ? "fp16" : "q8",
@@ -136,6 +141,10 @@ export function createLocalVideoCaptioner({
         if (requestedBackend === "webgpu") options.device = "webgpu";
         const nextPipeline = await pipelineFactory("image-to-text", DEFAULT_MODEL_ID, options);
         assertActive(signal);
+        if (disposed) {
+          await nextPipeline?.dispose?.();
+          throw new Error("Local video captioner has been disposed.");
+        }
         if (typeof nextPipeline !== "function") {
           throw new Error("Transformers.js did not return an image-to-text pipeline.");
         }
@@ -147,6 +156,7 @@ export function createLocalVideoCaptioner({
         return await loading;
       } finally {
         loading = null;
+        loadingBackend = null;
       }
     },
 
@@ -192,9 +202,13 @@ export function createLocalVideoCaptioner({
     async dispose() {
       if (disposed) return;
       disposed = true;
+      if (loading) {
+        try { await loading; } catch { /* A cancelled/disposed load is expected to reject. */ }
+      }
       try { await pipeline?.dispose?.(); } finally {
         pipeline = null;
         backend = null;
+        loadingBackend = null;
       }
     }
   });
