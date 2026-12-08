@@ -77,7 +77,8 @@ export function analyzeVideoEvidence({
   expectedDurationSeconds = null,
   expectedSceneCount = null,
   sceneBoundaries = [],
-  semanticAnalysis = null
+  semanticAnalysis = null,
+  audioExpected = false
 } = {}) {
   if (!Array.isArray(frames) || frames.length === 0) {
     throw new TypeError("At least one decoded frame is required for video inspection.");
@@ -138,13 +139,16 @@ export function analyzeVideoEvidence({
       message: "A significant portion of supplied audio samples is clipped."
     });
   }
-  const semantic = semanticAnalysis && semanticAnalysis.status === "analyzed"
+  const semantic = semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
     ? semanticAnalysis
     : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
+  const hasWarnings = findings.length > 0;
+  const evidenceComplete = semantic.verified && (!audioExpected || audioReport.status === "analyzed");
   return {
     agent: "DRAVEX Video Inspector",
     version: 1,
-    status: findings.some(item => item.severity === "error") ? "failed" : findings.length ? "review" : "measured-checks-passed",
+    status: findings.some(item => item.severity === "error") ? "failed" : hasWarnings ? "review" : evidenceComplete ? "passed" : "incomplete",
+    evidenceComplete,
     coverage: {
       sampledFrames: inspected.length,
       firstTimestamp: first.timestamp,
