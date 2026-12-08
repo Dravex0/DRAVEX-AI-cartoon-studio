@@ -34,3 +34,8 @@ A MediaRecorder WebM whose duration remains `Infinity` cannot receive a full-tim
 ## Privacy and cost
 
 No paid inference API or mandatory cloud inference is used. The optional caption model requires an internet connection for its first model-weight download; the model is then cached by Transformers.js and runs locally. No video frames or prompts are sent to a hosted inference endpoint. The feature adds no new package dependency. Users can continue using pixel/audio inspection without downloading the caption model.
+
+
+### Interaction-verification contract
+
+A semantic adapter may return `interactionEvidence` entries with `sceneId`, `actorId`, `targetId`, `observedInteraction`, `observation`, numeric `timestamp`, numeric `confidence`, and `matchedExpectedInteraction: true`. When a storyboard scene declares an interaction, the inspector requires a matching actor and target, a timestamp inside the sampled film interval, non-empty visual observation, and confidence from 0.70 through 1.00. Missing or incomplete interaction metadata cannot be silently treated as a pass. This validates the adapter's evidence contract; the current image-caption model does not produce this evidence and therefore cannot verify interactions.
