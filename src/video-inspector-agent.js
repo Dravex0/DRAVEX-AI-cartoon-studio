@@ -248,7 +248,7 @@ export function analyzeVideoEvidence({
   return {
     agent: "DRAVEX Video Inspector",
     version: 1,
-    status: findings.some(item => item.severity === "error") ? "failed" : hasWarnings ? "review" : evidenceComplete ? "passed" : "incomplete",
+    status: findings.some(item => item.severity === "error") ? "failed" : !evidenceComplete ? "incomplete" : hasWarnings ? "review" : "passed",
     evidenceComplete,
     coverage: {
       sampledFrames: inspected.length,
