@@ -126,18 +126,26 @@ test("optional semantic model failures preserve valid pixel and audio inspection
     get paused() { return true; }
   };
   let frameIndex = 0;
+  let receivedExpectedActions = null;
+  const expectedActions = [{ sceneId: "scene-1", sceneIndex: 0, action: "The fox opens the door.", actors: ["fox"] }];
   const report = await inspectVideoElement(video, {
+    expectedActions,
     captureFrame: () => {
       const index = frameIndex++;
       return detailedFrame(index, index ? [100, 140, 180] : [80, 120, 160]);
     },
-    semanticAnalyzer: async () => { throw new Error("Local model exceeded available memory."); }
+    semanticAnalyzer: async input => {
+      receivedExpectedActions = input.expectedActions;
+      throw new Error("Local model exceeded available memory.");
+    }
   });
   assert.equal(report.semantic.status, "unavailable");
   assert.match(report.semantic.message, /exceeded available memory/);
   assert.equal(report.evidenceComplete, false);
   assert.equal(report.status, "incomplete");
   assert.equal(report.coverage.sampledFrames, 2);
+  assert.deepEqual(receivedExpectedActions, expectedActions);
+  assert.equal(report.actionExpectations.count, 1);
 });
 
 test("video inspector rejects missing frames and invalid RGBA buffers", () => {
@@ -257,4 +265,9 @@ test("video inspector rejects action evidence with low confidence or the wrong a
     semanticAnalysis: { ...base.semanticAnalysis, actionEvidence: [{ ...base.semanticAnalysis.actionEvidence[0], actorId: "fox", confidence: 0.42 }] }
   });
   assert.equal(lowConfidence.semantic.verified, false);
+  const nonNumericEvidence = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, actionEvidence: [{ ...base.semanticAnalysis.actionEvidence[0], actorId: "fox", timestamp: null, confidence: "0.95" }] }
+  });
+  assert.equal(nonNumericEvidence.semantic.verified, false);
 });
