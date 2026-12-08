@@ -96,6 +96,7 @@ export function analyzeVideoEvidence({
   expectedDurationSeconds = null,
   expectedSceneCount = null,
   sceneBoundaries = [],
+  expectedActions = [],
   semanticAnalysis = null,
   audioExpected = false
 } = {}) {
@@ -175,6 +176,15 @@ export function analyzeVideoEvidence({
       message: "A significant portion of supplied audio samples is clipped."
     });
   }
+  const expectedActionList = Array.isArray(expectedActions)
+    ? expectedActions.slice(0, 50).map((item, index) => ({
+        sceneId: String(item?.sceneId || `scene_${index + 1}`).slice(0, 120),
+        sceneIndex: Number.isInteger(item?.sceneIndex) && item.sceneIndex >= 0 ? item.sceneIndex : index,
+        action: String(item?.action || "").trim().slice(0, 500),
+        actors: Array.isArray(item?.actors) ? [...new Set(item.actors.map(actor => String(actor || "").trim().slice(0, 120)).filter(Boolean))].slice(0, 12) : [],
+        camera: String(item?.camera || "").trim().slice(0, 240)
+      })).filter(item => item.action)
+    : [];
   const validObservations = Array.isArray(semanticAnalysis?.observations)
     ? semanticAnalysis.observations.filter(item => item && typeof item.caption === "string" && item.caption.trim())
       .slice(0, 24).map(item => ({
@@ -182,6 +192,28 @@ export function analyzeVideoEvidence({
         caption: item.caption.trim().slice(0, 500)
       }))
     : [];
+  const actionEvidence = Array.isArray(semanticAnalysis?.actionEvidence)
+    ? semanticAnalysis.actionEvidence.slice(0, 50).map(item => ({
+        sceneId: String(item?.sceneId || "").slice(0, 120),
+        actorId: String(item?.actorId || "").trim().slice(0, 120),
+        observedAction: String(item?.observedAction || "").trim().slice(0, 500),
+        observation: String(item?.observation || "").trim().slice(0, 500),
+        timestamp: Number(item?.timestamp),
+        confidence: Number(item?.confidence),
+        matchedExpectedAction: item?.matchedExpectedAction === true
+      }))
+    : [];
+  const actionEvidenceComplete = expectedActionList.length > 0 && expectedActionList.every(expected =>
+    actionEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
+      evidence.matchedExpectedAction && Number.isFinite(evidence.timestamp) &&
+      evidence.timestamp >= first.timestamp && evidence.timestamp <= last.timestamp &&
+      Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 &&
+      Boolean(evidence.observedAction) && Boolean(evidence.observation) &&
+      (!expected.actors.length || expected.actors.includes(evidence.actorId)))
+  );
+  const semanticVerified = semanticAnalysis?.status === "analyzed" &&
+    semanticAnalysis.verified === true && Number.isInteger(semanticAnalysis.checkedActions) &&
+    semanticAnalysis.checkedActions >= expectedActionList.length && actionEvidenceComplete;
   const semantic = semanticAnalysis?.status === "observed" && validObservations.length
     ? {
         status: "observed",
@@ -200,9 +232,17 @@ export function analyzeVideoEvidence({
           verified: false,
           message: String(semanticAnalysis.message || "The optional vision model could not analyze the sampled frames.").slice(0, 500)
         }
-      : semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
-        ? semanticAnalysis
-        : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
+      : semanticVerified
+        ? { ...semanticAnalysis, actionEvidence }
+        : semanticAnalysis?.status === "analyzed"
+          ? {
+              status: "unverified",
+              verified: false,
+              checkedActions: Number.isInteger(semanticAnalysis.checkedActions) ? semanticAnalysis.checkedActions : 0,
+              actionEvidence,
+              message: "The vision adapter did not provide complete scene-linked action evidence at confidence 0.70 or higher for every expected action."
+            }
+          : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
   const hasWarnings = findings.length > 0;
   const evidenceComplete = semantic.verified && (!audioExpected || audioReport.status === "analyzed");
   return {
@@ -276,6 +316,7 @@ export async function inspectVideoElement(video, {
   expectedDurationSeconds = null,
   expectedSceneCount = null,
   sceneBoundaries = [],
+  expectedActions = [],
   semanticAnalyzer = null,
   audioExpected = false,
   captureFrame = element => {
@@ -328,7 +369,7 @@ export async function inspectVideoElement(video, {
     let semanticAnalysis = null;
     if (typeof semanticAnalyzer === "function") {
       try {
-        semanticAnalysis = await semanticAnalyzer({ frames, expectedSceneCount, sceneBoundaries, signal });
+        semanticAnalysis = await semanticAnalyzer({ frames, expectedSceneCount, sceneBoundaries, expectedActions, signal });
       } catch (error) {
         if (error?.name === "AbortError" || signal?.aborted) throw error;
         // Optional semantic analysis must not discard valid frame/audio evidence.
@@ -341,7 +382,7 @@ export async function inspectVideoElement(video, {
     }
     return analyzeVideoEvidence({
       frames, audio: audioEvidence, expectedDurationSeconds: expectedDurationSeconds ?? duration,
-      expectedSceneCount, sceneBoundaries, semanticAnalysis, audioExpected
+      expectedSceneCount, sceneBoundaries, expectedActions, semanticAnalysis, audioExpected
     });
   } finally {
     // Restore the player's position even when inspection is cancelled; do not
