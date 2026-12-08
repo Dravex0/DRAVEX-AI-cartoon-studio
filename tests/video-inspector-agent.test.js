@@ -115,9 +115,13 @@ test("inspectVideoElement preserves required-audio status when PCM decoding is u
       queueMicrotask(() => listeners.get("seeked")?.());
     }
   };
+  let frameIndex = 0;
   const report = await inspectVideoElement(video, {
     audioExpected: true,
-    captureFrame: () => detailedFrame(0)
+    captureFrame: () => {
+      const index = frameIndex++;
+      return detailedFrame(index, index ? [100, 140, 180] : [80, 120, 160]);
+    }
   });
   assert.equal(report.audio.status, "not-provided");
   assert.equal(report.evidenceComplete, false);
