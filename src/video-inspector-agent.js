@@ -373,6 +373,7 @@ export function analyzeVideoEvidence({
               verified: false,
               checkedActions: Number.isInteger(semanticAnalysis.checkedActions) ? semanticAnalysis.checkedActions : 0,
               actionEvidence,
+              interactionEvidence,
               message: "The vision adapter did not provide complete scene-linked action and interaction evidence at confidence 0.70 or higher for every expected action."
             }
           : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
