@@ -11,9 +11,15 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 - Decode the exported WebM locally through Web Audio when supported, then analyze its PCM samples for RMS, silence ratio, and clipping. If decoding fails, preserve an incomplete status when the export was expected to contain sound.
 - Return a structured report with evidence, findings, and coverage.
 
+## Optional local frame-caption model
+
+The export panel can optionally load `Xenova/vit-gpt2-image-captioning` through the existing Transformers.js dependency. The first load downloads model weights from Hugging Face; Transformers.js caches them in the browser. After loading, inference is performed locally in the browser. Video frames are converted from in-memory RGBA pixels into small PNG data URLs; they are not uploaded for inference. The adapter samples at most six evenly spaced frames by default and downsizes them to at most 384 pixels on the longest side to limit mobile memory use. WASM/q8 is the compatibility-first backend.
+
+The model is Apache-2.0 licensed and produces short image captions. Those captions are surfaced as timestamped observations in the inspector report. They are not proof of character identity, object identity, intended action, interaction, emotion, or lip-sync. The inspector therefore keeps `semantic.verified = false` and the overall report incomplete even when captions were generated. A stronger instruction-following vision model and explicit reference-grounded action checks are still required.
+
 ## What it does not pretend to understand
 
-Character identity, object identity, action semantics, emotion, and lip-sync correctness require a real vision/audio model adapter and grounded reference data. If no adapter is configured, the report says `semantic.status = "not-configured"` and `verified = false`. Pixel statistics are not presented as character recognition.
+Character identity, object identity, action semantics, emotion, and lip-sync correctness still require a stronger vision/audio model adapter and grounded reference data. If no caption adapter is configured, the report says `semantic.status = "not-configured"` and `verified = false`. Pixel statistics and generic image captions are not presented as verified character recognition or action understanding.
 
 Audio analysis also requires real PCM samples to be supplied by the caller. The agent does not infer audibility from the mere presence of an audio track.
 
@@ -25,4 +31,4 @@ A MediaRecorder WebM whose duration remains `Infinity` cannot receive a full-tim
 
 ## Privacy and cost
 
-No uploads, paid APIs, external services, model downloads, or new dependencies are used by this first implementation. Video frames are read locally in the browser.
+No paid inference API or mandatory cloud inference is used. The optional caption model requires an internet connection for its first model-weight download; the model is then cached by Transformers.js and runs locally. No video frames or prompts are sent to a hosted inference endpoint. The feature adds no new package dependency. Users can continue using pixel/audio inspection without downloading the caption model.
