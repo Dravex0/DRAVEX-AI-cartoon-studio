@@ -6,6 +6,7 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 
 - Seek through a decoded HTML video and capture actual RGBA frame samples.
 - Flag near-black frames, low-detail frames, and consecutive samples with identical fingerprints from a uniform 32×32-or-smaller pixel grid (a warning, not proof of a freeze).
+- Estimate visible pixel change between sampled frames and flag very-low-motion footage for review. This is a pixel-change heuristic, not recognition of character movement; camera cuts, lighting changes, particles, and compression noise can affect it.
 - Compare sampled frame span with an expected duration and check supplied storyboard scene-boundary metadata.
 - Decode the exported WebM locally through Web Audio when supported, then analyze its PCM samples for RMS, silence ratio, and clipping. If decoding fails, preserve an incomplete status when the export was expected to contain sound.
 - Return a structured report with evidence, findings, and coverage.
