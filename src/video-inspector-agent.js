@@ -24,11 +24,13 @@ function inspectFrame(frame) {
   // Hash a uniform 32x32-or-smaller grid so 1080p inspection stays responsive.
   const gridWidth = Math.min(32, width);
   const gridHeight = Math.min(32, height);
+  const motionLuminance = new Float32Array(gridWidth * gridHeight);
   for (let gy = 0; gy < gridHeight; gy += 1) {
     const y = Math.min(height - 1, Math.floor((gy + 0.5) * height / gridHeight));
     for (let gx = 0; gx < gridWidth; gx += 1) {
       const x = Math.min(width - 1, Math.floor((gx + 0.5) * width / gridWidth));
       const offset = (y * width + x) * 4;
+      motionLuminance[gy * gridWidth + gx] = luminance(data[offset], data[offset + 1], data[offset + 2]) / 255;
       for (let channel = 0; channel < 3; channel += 1) {
         pixelHash ^= data[offset + channel];
         pixelHash = Math.imul(pixelHash, 16777619);
@@ -43,7 +45,8 @@ function inspectFrame(frame) {
     darkPixelRatio: dark / pixels,
     meanLuminance: mean,
     luminanceVariance: Math.max(0, sumSquares / pixels - mean * mean),
-    pixelHash: pixelHash >>> 0
+    pixelHash: pixelHash >>> 0,
+    motionLuminance
   };
 }
 
@@ -107,11 +110,30 @@ export function analyzeVideoEvidence({
   const darkFrames = inspected.filter(frame => frame.darkPixelRatio >= 0.985);
   const lowDetailFrames = inspected.filter(frame => frame.luminanceVariance < 2);
   let frozenPairs = 0;
+  let motionDeltaTotal = 0;
+  let motionChangedSamples = 0;
+  let motionComparisons = 0;
   for (let index = 1; index < inspected.length; index += 1) {
     const previous = inspected[index - 1];
     const current = inspected[index];
     if (current.timestamp > previous.timestamp && current.pixelHash === previous.pixelHash) frozenPairs += 1;
+    if (current.timestamp > previous.timestamp && current.motionLuminance.length === previous.motionLuminance.length) {
+      for (let sample = 0; sample < current.motionLuminance.length; sample += 1) {
+        const delta = Math.abs(current.motionLuminance[sample] - previous.motionLuminance[sample]);
+        motionDeltaTotal += delta;
+        if (delta >= 0.04) motionChangedSamples += 1;
+        motionComparisons += 1;
+      }
+    }
   }
+  const meanPixelChange = motionComparisons ? motionDeltaTotal / motionComparisons : 0;
+  const changedPixelRatio = motionComparisons ? motionChangedSamples / motionComparisons : 0;
+  const motionStatus = motionComparisons && meanPixelChange < 0.006 && changedPixelRatio < 0.01
+    ? "likely-static" : motionComparisons ? "visible-change" : "unavailable";
+  if (motionStatus === "likely-static") findings.push({
+    code: "very-low-motion", severity: "warning",
+    message: "Very little sampled pixel movement was detected; this can be intentional for a static shot and needs visual review."
+  });
   if (darkFrames.length) findings.push({
     code: "near-black-frames", severity: "warning", count: darkFrames.length,
     message: "One or more sampled frames are almost entirely black; inspect these timestamps."
@@ -175,7 +197,13 @@ export function analyzeVideoEvidence({
       nearBlackFrameCount: darkFrames.length,
       lowDetailFrameCount: lowDetailFrames.length,
       possiblyFrozenPairs: frozenPairs,
-      samples: inspected.map(({ pixelHash, ...sample }) => sample)
+      motion: {
+        status: motionStatus,
+        samplePairs: Math.max(0, inspected.length - 1),
+        meanPixelChange: Number(meanPixelChange.toFixed(5)),
+        changedPixelRatio: Number(changedPixelRatio.toFixed(4))
+      },
+      samples: inspected.map(({ pixelHash, motionLuminance, ...sample }) => sample)
     },
     audio: audioReport,
     semantic,
