@@ -78,6 +78,8 @@ import { createAudioExportSession } from "./audio-export.js";
 import { buildLipSyncQualityReport } from "./lip-sync-quality-report.js";
 import { selectRenderableLipSyncTracks } from "./lip-sync-track-eligibility.js";
 import { waitForExportVideoReady, validateExportTracks } from "./film-export-readiness.js";
+import { buildCharacterGroundedActionExpectations, inspectVideoElement } from "./video-inspector-agent.js";
+import { createLocalVideoCaptioner } from "./local-video-captioner.js";
 import { buildSceneMediaReport } from "./scene-media-report.js";
 import { analyzeSceneVideoMotion, captureSceneVideoFrameSamples } from "./scene-motion-analysis.js";
 import { createSceneFrameContactSheet } from "./scene-frame-contact-sheet.js";
@@ -4027,7 +4029,9 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
         const url=URL.createObjectURL(blob);
         if(finalFilmObjectUrl)URL.revokeObjectURL(finalFilmObjectUrl);
         finalFilmObjectUrl=url;
-        $('finalFilmPlayer').src=url;$('finalFilmPlayer').hidden=false;$('finalFilmResult').hidden=false;$('finalFilmDownload').href=url;
+        $('finalFilmPlayer').src=url;
+        $('finalFilmPlayer').dataset.audioExpected=String(Boolean(musicFile||voiceTracks.length));
+        $('finalFilmPlayer').hidden=false;$('finalFilmResult').hidden=false;$('finalFilmDownload').href=url;
         const anchor=document.createElement('a');
         anchor.href=url;
         anchor.download=$('finalFilmDownload').download||'dravex-cartoon-film.webm';
@@ -4134,3 +4138,106 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
 $('export').onclick=()=>{void exportFilm().catch(error=>{console.error('DRAVEX export failed:',error);$('status').textContent=tr('exportFailed');})};
 try{const saved=JSON.parse(readLocalStorage('dravex-cartoon-draft')||'null');if(saved){$('idea').value=saved.idea||$('idea').value;activeCanvasFormat=normalizeCanvasFormat(saved.canvasFormat||activeCanvasFormat);$('uiLanguage').value=saved.uiLanguage||uiLang;uiLang=saved.uiLanguage||uiLang;$('character').value=saved.character||'';$('style').value=saved.style||'Storybook';$('imageQuality').value=saved.imageQuality||'standard';$('duration').value=saved.duration||'3';$('language').value=saved.language||'en';if(Array.isArray(saved.titles)&&Array.isArray(saved.descriptions)&&saved.titles.length===saved.descriptions.length&&saved.titles.length>0&&saved.titles.length<=12){titles=saved.titles.map(v=>String(v).slice(0,80));descriptions=saved.descriptions.map(v=>String(v).slice(0,500));sceneMetadata=ensureSceneIds(Array.isArray(saved.sceneMetadata)&&saved.sceneMetadata.length===titles.length?saved.sceneMetadata.map(item=>item&&typeof item==='object'?{...item}:{}):titles.map((title,index)=>({title,description:descriptions[index],prompt:descriptions[index],visibleAction:descriptions[index],camera:''})));characterBible=Array.isArray(saved.characterBible)?saved.characterBible.filter(entry=>entry&&typeof entry==='object').slice(0,20).map(normalizeCharacterReference):[];if(!characterBible.length)characterBible=upsertCharacterReference([],{characterId:$('character').value.trim()||''});sceneIndex=Math.min(Math.max(0,Number(saved.sceneIndex)||0),titles.length-1);currentStoryboardPlan={sourceText:String(saved.idea||'').trim(),sourceLanguage:String(saved.language||$('language').value),sourceCharacter:resolveStoryProtagonist(String(saved.idea||''),$('character').value.trim(),String(saved.language||$('language').value)),proceduralDemoCharacter:saved.proceduralDemoCharacter===true,scenes:sceneMetadata,titles,descriptions,eventChain:buildStoryEventChain(sceneMetadata),automaticDirectionApplied:true}}$('status').textContent=tr('restored')}}catch(e){}
 applyCanvasFormat();applyLanguage();renderScenes();applySceneEditorLanguage();syncSceneEditor();draw();sceneVideoRestorePromise=restorePersistedSceneVideos();
+
+// Local post-export QA. This inspects the same Blob URL exposed for download;
+// semantic recognition remains explicitly unverified until a local vision adapter exists.
+const videoInspectorButton = $('inspectFilm');
+const captionModelButton = $('loadVideoCaptionModel');
+const localVideoCaptioner = createLocalVideoCaptioner();
+if (captionModelButton) captionModelButton.addEventListener('click', async () => {
+  const reportNode = $('videoInspectorReport');
+  captionModelButton.disabled = true;
+  if (reportNode) {
+    reportNode.hidden = false;
+    reportNode.textContent = 'Загрузка локальной модели описания кадров. При первом запуске потребуется скачать веса; изображения останутся на устройстве…';
+  }
+  try {
+    const status = await localVideoCaptioner.load({
+      backend: 'wasm',
+      onProgress: info => {
+        if (reportNode && Number.isFinite(info.progress)) {
+          reportNode.textContent = 'Загрузка локальной модели: ' + Math.round(info.progress * 100) + '% · ' + (info.file || 'подготовка модели');
+        }
+      }
+    });
+    captionModelButton.textContent = 'Локальная модель подключена';
+    captionModelButton.dataset.loaded = 'true';
+    if (reportNode) reportNode.textContent = 'Модель ' + status.modelId + ' загружена. Анализ изображений выполняется локально в браузере.';
+  } catch (error) {
+    if (reportNode) reportNode.textContent = 'Не удалось загрузить локальную модель: ' + String(error?.message || error);
+  } finally {
+    captionModelButton.disabled = false;
+  }
+});
+if (videoInspectorButton) videoInspectorButton.addEventListener('click', async () => {
+  const player = $('finalFilmPlayer');
+  const reportNode = $('videoInspectorReport');
+  if (!player || !reportNode || !player.currentSrc) return;
+  videoInspectorButton.disabled = true;
+  reportNode.hidden = false;
+  reportNode.textContent = 'DRAVEX Video Inspector: анализ кадров…';
+  try {
+    let audioEvidence = null;
+    let audioDecodeNote = '';
+    const audioExpected = player.dataset.audioExpected === 'true';
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      let decodeContext;
+      try {
+        const mediaResponse = await fetch(player.currentSrc);
+        if (!mediaResponse.ok) throw new Error('Не удалось прочитать локальный WebM-файл.');
+        const mediaBytes = await mediaResponse.arrayBuffer();
+        decodeContext = new AudioContextClass();
+        const decodedAudio = await decodeContext.decodeAudioData(mediaBytes);
+        audioEvidence = {
+          sampleRate: decodedAudio.sampleRate,
+          durationSeconds: decodedAudio.duration,
+          channels: Array.from({ length: decodedAudio.numberOfChannels }, (_, channel) => decodedAudio.getChannelData(channel))
+        };
+      } catch (audioError) {
+        audioDecodeNote = String(audioError?.message || audioError);
+      } finally {
+        if (decodeContext) await decodeContext.close().catch(() => {});
+      }
+    } else {
+      audioDecodeNote = 'Web Audio API недоступен в этом браузере.';
+    }
+    const expectedActions = buildCharacterGroundedActionExpectations(sceneMetadata, characterBible);
+    const report = await inspectVideoElement(player, {
+      expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null,
+      expectedActions,
+      audioEvidence,
+      audioExpected,
+      semanticAnalyzer: localVideoCaptioner.status.loaded
+        ? ({ frames, signal }) => localVideoCaptioner.analyze({ frames, maxFrames: 6, signal })
+        : null
+    });
+    const lines = [
+      `Статус: ${report.status}`,
+      `Проверено кадров: ${report.coverage.sampledFrames}`,
+      `Охват таймлайна: ${report.coverage.firstTimestamp.toFixed(2)}–${report.coverage.lastTimestamp.toFixed(2)} сек.`,
+      `Почти чёрные кадры: ${report.visual.nearBlackFrameCount}`,
+      `Кадры с низкой детализацией: ${report.visual.lowDetailFrameCount}`,
+      `Подозрительно неподвижные пары: ${report.visual.possiblyFrozenPairs}`,
+      `Изменение изображения: ${report.visual.motion.status === 'visible-change' ? 'движение/изменения обнаружены' : report.visual.motion.status === 'likely-static' ? 'очень мало изменений · проверьте вручную' : 'не удалось оценить'} · среднее изменение ${(report.visual.motion.meanPixelChange * 100).toFixed(2)}%`,
+      `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
+      ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
+      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : report.semantic.status === 'unverified' ? 'действия не подтверждены доказательствами' : 'модель описания кадров не подключена'),
+      ...(report.semantic.status === 'unavailable' ? ['Причина ошибки модели: ' + report.semantic.message] : []),
+      'Ожидаемых действий из раскадровки: ' + expectedActions.length,
+      ...report.actionExpectations.items.slice(0, 12).map(item => 'Сцена ' + (item.sceneIndex + 1) + ' · ожидается: ' + item.action + (item.actors.length ? ' · персонажи Character Bible: ' + item.actors.join(', ') : ' · явный состав персонажей не задан') + (item.interaction?.type ? ' · взаимодействие: ' + item.interaction.actorId + ' → ' + item.interaction.targetId + ' (' + item.interaction.type + ')' : '')),
+      ...(report.actionExpectations.count > 12 ? ['Показаны первые 12 действий; всего: ' + report.actionExpectations.count] : []),
+      ...(report.semantic.status === 'unverified' ? ['Модель не предоставила достаточные доказательства по каждому действию сцены.'] : []),
+      'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
+      ...(report.semantic.observations || []).map(item => 'Кадр ' + (item.timestamp === null ? '?' : item.timestamp.toFixed(2)) + ' сек.: ' + item.caption),
+      ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
+    ];
+    reportNode.textContent = lines.join('\n');
+    reportNode.dataset.status = report.status;
+  } catch (error) {
+    reportNode.textContent = `Проверка не завершена: ${String(error?.message || error)}`;
+    reportNode.dataset.status = 'incomplete';
+  } finally {
+    videoInspectorButton.disabled = false;
+  }
+});
