@@ -4159,7 +4159,7 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Понимание персонажей и действий: ${report.semantic.verified ? 'проверено моделью' : 'не проверено — локальная vision-модель не подключена'}`,
       ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
     ];
-    reportNode.textContent = lines.join('\\n');
+    reportNode.textContent = lines.join('\n');
     reportNode.dataset.status = report.status;
   } catch (error) {
     reportNode.textContent = `Проверка не завершена: ${String(error?.message || error)}`;
