@@ -4,6 +4,39 @@ function luminance(r, g, b) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+function downsampleFrame(frame, maxDimension) {
+  const { width, height, data } = frame || {};
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1 ||
+      !data || data.length !== width * height * 4) {
+    throw new TypeError("Each inspection frame must contain valid RGBA pixel data.");
+  }
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  if (scale === 1) return { ...frame, sourceWidth: width, sourceHeight: height };
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+  const reduced = new Uint8ClampedArray(targetWidth * targetHeight * 4);
+  for (let y = 0; y < targetHeight; y += 1) {
+    const sourceY = Math.min(height - 1, Math.floor((y + 0.5) * height / targetHeight));
+    for (let x = 0; x < targetWidth; x += 1) {
+      const sourceX = Math.min(width - 1, Math.floor((x + 0.5) * width / targetWidth));
+      const sourceOffset = (sourceY * width + sourceX) * 4;
+      const targetOffset = (y * targetWidth + x) * 4;
+      reduced[targetOffset] = data[sourceOffset];
+      reduced[targetOffset + 1] = data[sourceOffset + 1];
+      reduced[targetOffset + 2] = data[sourceOffset + 2];
+      reduced[targetOffset + 3] = data[sourceOffset + 3];
+    }
+  }
+  return {
+    ...frame,
+    width: targetWidth,
+    height: targetHeight,
+    data: reduced,
+    sourceWidth: width,
+    sourceHeight: height
+  };
+}
+
 function inspectFrame(frame) {
   const { width, height, data } = frame || {};
   if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1 ||
@@ -255,7 +288,7 @@ export function analyzeVideoEvidence({
       firstTimestamp: first.timestamp,
       lastTimestamp: last.timestamp,
       sampledSpanSeconds: duration,
-      frameDimensions: { width: first.width, height: first.height },
+      frameDimensions: { width: first.width, height: first.height },\n      sourceFrameDimensions: { width: first.sourceWidth || first.width, height: first.sourceHeight || first.height },
       audio: audioReport.status
     },
     actionExpectations: {
