@@ -207,9 +207,9 @@ export function analyzeVideoEvidence({
     actionEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
       evidence.matchedExpectedAction && Number.isFinite(evidence.timestamp) &&
       evidence.timestamp >= first.timestamp && evidence.timestamp <= last.timestamp &&
-      Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 &&
+      Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 && evidence.confidence <= 1 &&
       Boolean(evidence.observedAction) && Boolean(evidence.observation) &&
-      (!expected.actors.length || expected.actors.includes(evidence.actorId)))
+      (!expected.actors.length || expected.actors.some(actor => actor.toLocaleLowerCase() === evidence.actorId.toLocaleLowerCase())))
   );
   const semanticVerified = semanticAnalysis?.status === "analyzed" &&
     semanticAnalysis.verified === true && Number.isInteger(semanticAnalysis.checkedActions) &&
