@@ -333,10 +333,11 @@ export function analyzeVideoEvidence({
       Boolean(evidence.observedAction) &&
       (!expected.actors.length || expected.actors.some(actor => actor.toLocaleLowerCase() === evidence.actorId.toLocaleLowerCase())))
   );
-  const expectedInteractions = expectedActionList.filter(expected =>
-    expected.interaction?.type && expected.interaction?.actorId && expected.interaction?.targetId
+  const expectedInteractions = expectedActionList.filter(expected => expected.interaction?.type);
+  const interactionExpectationsValid = expectedInteractions.every(expected =>
+    Boolean(expected.interaction.actorId && expected.interaction.targetId)
   );
-  const interactionEvidenceComplete = expectedInteractions.every(expected =>
+  const interactionEvidenceComplete = interactionExpectationsValid && expectedInteractions.every(expected =>
     interactionEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
       evidence.matchedExpectedInteraction &&
       evidence.actorId.toLocaleLowerCase() === expected.interaction.actorId.toLocaleLowerCase() &&
