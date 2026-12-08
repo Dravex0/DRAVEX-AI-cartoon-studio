@@ -270,4 +270,9 @@ test("video inspector rejects action evidence with low confidence or the wrong a
     semanticAnalysis: { ...base.semanticAnalysis, actionEvidence: [{ ...base.semanticAnalysis.actionEvidence[0], actorId: "fox", timestamp: null, confidence: "0.95" }] }
   });
   assert.equal(nonNumericEvidence.semantic.verified, false);
+  const impossibleConfidence = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, actionEvidence: [{ ...base.semanticAnalysis.actionEvidence[0], actorId: "FOX", confidence: 1.4 }] }
+  });
+  assert.equal(impossibleConfidence.semantic.verified, false);
 });
