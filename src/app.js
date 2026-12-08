@@ -79,6 +79,7 @@ import { buildLipSyncQualityReport } from "./lip-sync-quality-report.js";
 import { selectRenderableLipSyncTracks } from "./lip-sync-track-eligibility.js";
 import { waitForExportVideoReady, validateExportTracks } from "./film-export-readiness.js";
 import { inspectVideoElement } from "./video-inspector-agent.js";
+import { createLocalVideoCaptioner } from "./local-video-captioner.js";
 import { buildSceneMediaReport } from "./scene-media-report.js";
 import { analyzeSceneVideoMotion, captureSceneVideoFrameSamples } from "./scene-motion-analysis.js";
 import { createSceneFrameContactSheet } from "./scene-frame-contact-sheet.js";
@@ -4141,6 +4142,33 @@ applyCanvasFormat();applyLanguage();renderScenes();applySceneEditorLanguage();sy
 // Local post-export QA. This inspects the same Blob URL exposed for download;
 // semantic recognition remains explicitly unverified until a local vision adapter exists.
 const videoInspectorButton = $('inspectFilm');
+const captionModelButton = $('loadVideoCaptionModel');
+const localVideoCaptioner = createLocalVideoCaptioner();
+if (captionModelButton) captionModelButton.addEventListener('click', async () => {
+  const reportNode = $('videoInspectorReport');
+  captionModelButton.disabled = true;
+  if (reportNode) {
+    reportNode.hidden = false;
+    reportNode.textContent = 'Загрузка локальной модели описания кадров. При первом запуске потребуется скачать веса; изображения останутся на устройстве…';
+  }
+  try {
+    const status = await localVideoCaptioner.load({
+      backend: 'wasm',
+      onProgress: info => {
+        if (reportNode && Number.isFinite(info.progress)) {
+          reportNode.textContent = 'Загрузка локальной модели: ' + Math.round(info.progress * 100) + '% · ' + (info.file || 'подготовка модели');
+        }
+      }
+    });
+    captionModelButton.textContent = 'Локальная модель подключена';
+    captionModelButton.dataset.loaded = 'true';
+    if (reportNode) reportNode.textContent = 'Модель ' + status.modelId + ' загружена. Анализ изображений выполняется локально в браузере.';
+  } catch (error) {
+    if (reportNode) reportNode.textContent = 'Не удалось загрузить локальную модель: ' + String(error?.message || error);
+  } finally {
+    captionModelButton.disabled = false;
+  }
+});
 if (videoInspectorButton) videoInspectorButton.addEventListener('click', async () => {
   const player = $('finalFilmPlayer');
   const reportNode = $('videoInspectorReport');
@@ -4177,7 +4205,10 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
     const report = await inspectVideoElement(player, {
       expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null,
       audioEvidence,
-      audioExpected
+      audioExpected,
+      semanticAnalyzer: localVideoCaptioner.status.loaded
+        ? ({ frames, signal }) => localVideoCaptioner.analyze({ frames, maxFrames: 6, signal })
+        : null
     });
     const lines = [
       `Статус: ${report.status}`,
@@ -4189,7 +4220,9 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Изменение изображения: ${report.visual.motion.status === 'visible-change' ? 'движение/изменения обнаружены' : report.visual.motion.status === 'likely-static' ? 'очень мало изменений · проверьте вручную' : 'не удалось оценить'} · среднее изменение ${(report.visual.motion.meanPixelChange * 100).toFixed(2)}%`,
       `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
       ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
-      `Понимание персонажей и действий: ${report.semantic.verified ? 'проверено моделью' : 'не проверено — локальная vision-модель не подключена'}`,
+      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : 'модель описания кадров не подключена'),
+      'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
+      ...(report.semantic.observations || []).map(item => 'Кадр ' + (item.timestamp === null ? '?' : item.timestamp.toFixed(2)) + ' сек.: ' + item.caption),
       ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
     ];
     reportNode.textContent = lines.join('\n');
