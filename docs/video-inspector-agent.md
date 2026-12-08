@@ -4,7 +4,7 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 
 ## What it can measure today
 
-- Seek through a decoded HTML video and capture actual RGBA frame samples.
+- Seek through a decoded HTML video and capture actual RGBA frame samples. Before retaining each sample, downsample it to a configurable maximum dimension (384 pixels by default, 64–1024 supported); the report preserves both inspected and original source dimensions. This bounds retained frame memory on phones, although the browser still briefly decodes one source-resolution frame at a time.
 - Flag near-black frames, low-detail frames, and consecutive samples with identical fingerprints from a uniform 32×32-or-smaller pixel grid (a warning, not proof of a freeze).
 - Estimate visible pixel change between sampled frames and flag very-low-motion footage for review. This is a pixel-change heuristic, not recognition of character movement; camera cuts, lighting changes, particles, and compression noise can affect it.
 - Compare sampled frame span with an expected duration and check supplied storyboard scene-boundary metadata.
@@ -14,7 +14,7 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 
 ## Optional local frame-caption model
 
-The export panel can optionally load `Xenova/vit-gpt2-image-captioning` through the existing Transformers.js dependency. The first load downloads model weights from Hugging Face; Transformers.js caches them in the browser. After loading, inference is performed locally in the browser. Video frames are converted from in-memory RGBA pixels into small PNG data URLs; they are not uploaded for inference. The adapter samples at most six evenly spaced frames by default and downsizes them to at most 384 pixels on the longest side to limit mobile memory use. WASM/q8 is the compatibility-first backend.
+The export panel can optionally load `Xenova/vit-gpt2-image-captioning` through the existing Transformers.js dependency. The first load downloads model weights from Hugging Face; Transformers.js caches them in the browser. After loading, inference is performed locally in the browser. Video frames are converted from in-memory RGBA pixels into small PNG data URLs; they are not uploaded for inference. The adapter samples at most six evenly spaced frames by default and receives the already bounded inspection frames (384 pixels on the longest side by default) to limit mobile memory use. WASM/q8 is the compatibility-first backend.
 
 The model is Apache-2.0 licensed and produces short image captions. Those captions are surfaced as timestamped observations in the inspector report. They are not proof of character identity, object identity, intended action, interaction, emotion, or lip-sync. The inspector therefore keeps `semantic.verified = false` and the overall report incomplete even when captions were generated. A stronger instruction-following vision model and explicit reference-grounded action checks are still required.
 
