@@ -8,11 +8,17 @@ test("exported film UI exposes the local Video Inspector and honest coverage rep
     readFile(new URL("../index.html", import.meta.url), "utf8")
   ]);
   assert.match(app, /import \{ inspectVideoElement \} from "\.\/video-inspector-agent\.js"/);
+  assert.match(app, /import \{ createLocalVideoCaptioner \} from "\.\/local-video-captioner\.js"/);
+  assert.match(app, /createLocalVideoCaptioner\(\)/);
+  assert.match(app, /localVideoCaptioner\.analyze\(\{ frames, maxFrames: 6, signal \}\)/);
+  assert.match(app, /report\.semantic\.observations/);
   assert.match(app, /inspectVideoElement\(player, \{/);
   assert.match(app, /decodeAudioData\(mediaBytes\)/);
   assert.match(app, /audioExpected/);
   assert.match(app, /local vision-model is not connected|локальная vision-модель не подключена/i);
   assert.match(html, /id="inspectFilm"/);
+  assert.match(html, /id="loadVideoCaptionModel"/);
+  assert.match(html, /Опциональная модель/);
   assert.match(html, /id="videoInspectorReport"/);
   assert.match(html, /id="finalFilmDownload"/);
 });
