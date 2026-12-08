@@ -116,6 +116,24 @@ test("local captioner rejects malformed frames, invalid sample limits, and empty
   await captioner.dispose();
 });
 
+test("local captioner disposes model resources when loading is cancelled", async () => {
+  const controller = new AbortController();
+  let disposedCount = 0;
+  const captioner = createLocalVideoCaptioner({
+    pipelineFactory: async () => {
+      const pipe = async () => [{ generated_text: "unused" }];
+      pipe.dispose = async () => { disposedCount += 1; };
+      controller.abort();
+      return pipe;
+    },
+    canvasFactory: makeCanvasFactory().factory
+  });
+  await assert.rejects(captioner.load({ signal: controller.signal }), { name: "AbortError" });
+  assert.equal(disposedCount, 1);
+  assert.equal(captioner.status.loaded, false);
+  await captioner.dispose();
+});
+
 test("local captioner honors cancellation before inference and after model output", async () => {
   const controller = new AbortController();
   const captioner = createLocalVideoCaptioner({
