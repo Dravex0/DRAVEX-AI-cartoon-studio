@@ -4220,7 +4220,8 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Изменение изображения: ${report.visual.motion.status === 'visible-change' ? 'движение/изменения обнаружены' : report.visual.motion.status === 'likely-static' ? 'очень мало изменений · проверьте вручную' : 'не удалось оценить'} · среднее изменение ${(report.visual.motion.meanPixelChange * 100).toFixed(2)}%`,
       `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
       ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
-      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : 'модель описания кадров не подключена'),
+      'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : 'модель описания кадров не подключена'),
+      ...(report.semantic.status === 'unavailable' ? ['Причина ошибки модели: ' + report.semantic.message] : []),
       'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
       ...(report.semantic.observations || []).map(item => 'Кадр ' + (item.timestamp === null ? '?' : item.timestamp.toFixed(2)) + ' сек.: ' + item.caption),
       ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
