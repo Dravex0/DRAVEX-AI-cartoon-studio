@@ -15,7 +15,8 @@ test("exported film UI exposes the local Video Inspector and honest coverage rep
   assert.match(app, /inspectVideoElement\(player, \{/);
   assert.match(app, /decodeAudioData\(mediaBytes\)/);
   assert.match(app, /audioExpected/);
-  assert.match(app, /local vision-model is not connected|локальная vision-модель не подключена/i);
+  assert.match(app, /модель описания кадров не подключена/i);
+  assert.match(app, /подписи кадров не доказывают выполнение действий/i);
   assert.match(html, /id="inspectFilm"/);
   assert.match(html, /id="loadVideoCaptionModel"/);
   assert.match(html, /Опциональная модель/);
