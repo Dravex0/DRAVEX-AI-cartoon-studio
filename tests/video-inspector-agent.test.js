@@ -393,3 +393,55 @@ test("analysis report preserves scene-linked Character Bible and interaction con
   assert.deepEqual(item.phases, [{ actorId: "Foxy", action: "open", start: 0, end: 1 }]);
   assert.equal(report.semantic.verified, false);
 });
+
+
+test("video inspector requires scene-linked evidence for every planned interaction", () => {
+  const expectedActions = [{
+    sceneId: "scene-give",
+    action: "Foxy gives Bird a key.",
+    actors: ["Foxy", "Bird"],
+    interaction: { type: "give", actorId: "Foxy", targetId: "Bird" }
+  }];
+  const actionEvidence = [{
+    sceneId: "scene-give", actorId: "Foxy", observedAction: "Foxy reaches toward Bird.",
+    observation: "Foxy is beside Bird.", timestamp: 0.5, confidence: 0.96, matchedExpectedAction: true
+  }];
+  const base = {
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions,
+    semanticAnalysis: { status: "analyzed", verified: true, checkedActions: 1, actionEvidence }
+  };
+  const missingInteraction = analyzeVideoEvidence(base);
+  assert.equal(missingInteraction.semantic.status, "unverified");
+  assert.equal(missingInteraction.semantic.verified, false);
+  assert.deepEqual(missingInteraction.semantic.interactionEvidence, []);
+
+  const wrongTarget = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: {
+      ...base.semanticAnalysis,
+      interactionEvidence: [{
+        sceneId: "scene-give", actorId: "Foxy", targetId: "Cat",
+        observedInteraction: "Foxy gives Cat a key.", observation: "A key is passed to Cat.",
+        timestamp: 0.5, confidence: 0.96, matchedExpectedInteraction: true
+      }]
+    }
+  });
+  assert.equal(wrongTarget.semantic.verified, false);
+
+  const complete = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: {
+      ...base.semanticAnalysis,
+      interactionEvidence: [{
+        sceneId: "scene-give", actorId: "foxy", targetId: "bird",
+        observedInteraction: "Foxy gives Bird a key.", observation: "A key passes from Foxy to Bird.",
+        timestamp: 0.5, confidence: 0.96, matchedExpectedInteraction: true
+      }]
+    }
+  });
+  assert.equal(complete.semantic.verified, true);
+  assert.equal(complete.semantic.status, "analyzed");
+  assert.equal(complete.evidenceComplete, true);
+  assert.equal(complete.semantic.interactionEvidence.length, 1);
+});
