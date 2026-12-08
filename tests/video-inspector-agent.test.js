@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeVideoEvidence, inspectVideoElement } from "../src/video-inspector-agent.js";
+import { analyzeVideoEvidence, buildCharacterGroundedActionExpectations, inspectVideoElement } from "../src/video-inspector-agent.js";
 
 function frame(timestamp, color = [80, 120, 160]) {
   const data = new Uint8ClampedArray(4 * 4 * 4);
@@ -337,4 +337,59 @@ test("inspectVideoElement rejects unsafe frame dimension limits", async () => {
     duration: 1, readyState: 2, videoWidth: 16, videoHeight: 16
   };
   await assert.rejects(() => inspectVideoElement(video, { maxFrameDimension: 32 }), /Invalid video inspection sampling options/);
+});
+
+
+test("inspection expectations use only each scene's explicit Character Bible cast", () => {
+  const bible = [
+    { characterId: "Foxy", species: "fox", visualDescription: "Orange fox with a blue scarf.", clothing: "Blue scarf", distinctiveFeatures: "White tail tip", colors: "orange, blue" },
+    { characterId: "Bird", species: "bird", visualDescription: "Small yellow bird." },
+    { characterId: "Unused", species: "robot", visualDescription: "Silver robot." }
+  ];
+  const expectations = buildCharacterGroundedActionExpectations([
+    {
+      id: "scene-1",
+      visibleAction: "Foxy opens the wooden door.",
+      characters: ["Foxy"],
+      interaction: { type: "give", actorId: "Foxy", targetId: "Bird", evidence: "Foxy gives Bird a key." }
+    },
+    { id: "scene-2", visibleAction: "A wide shot of the empty valley.", characters: [] },
+    { id: "scene-3", storyDetail: "Bird flies over the river.", characters: ["bird"] }
+  ], bible);
+  assert.equal(expectations.length, 3);
+  assert.deepEqual(expectations[0].actors, ["Foxy"]);
+  assert.deepEqual(expectations[0].expectedCharacters, [{
+    characterId: "Foxy", species: "fox", visualDescription: "Orange fox with a blue scarf.",
+    clothing: "Blue scarf", distinctiveFeatures: "White tail tip", colors: "orange, blue"
+  }]);
+  assert.equal(expectations[0].interaction.type, "give");
+  assert.deepEqual(expectations[1].actors, []);
+  assert.deepEqual(expectations[1].expectedCharacters, []);
+  assert.deepEqual(expectations[2].expectedCharacters, [{
+    characterId: "bird", species: "bird", visualDescription: "Small yellow bird.",
+    clothing: "", distinctiveFeatures: "", colors: ""
+  }]);
+  assert.ok(expectations.every(item => !item.expectedCharacters.some(profile => profile.characterId === "Unused")));
+});
+
+test("analysis report preserves scene-linked Character Bible and interaction context", () => {
+  const expectedActions = buildCharacterGroundedActionExpectations([{
+    id: "scene-door",
+    visibleAction: "Foxy opens the door for Bird.",
+    characters: ["Foxy", "Bird"],
+    interaction: { type: "help", actorId: "Foxy", targetId: "Bird", evidence: "Foxy helps Bird." },
+    actionTimeline: { phases: [{ actorId: "Foxy", action: "open", start: 0, end: 1 }] }
+  }], [
+    { characterId: "Foxy", species: "fox" },
+    { characterId: "Bird", species: "bird" }
+  ]);
+  const report = analyzeVideoEvidence({
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions
+  });
+  const item = report.actionExpectations.items[0];
+  assert.deepEqual(item.expectedCharacters.map(profile => profile.characterId), ["Foxy", "Bird"]);
+  assert.equal(item.interaction.type, "help");
+  assert.deepEqual(item.phases, [{ actorId: "Foxy", action: "open", start: 0, end: 1 }]);
+  assert.equal(report.semantic.verified, false);
 });
