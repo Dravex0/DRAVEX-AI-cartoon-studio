@@ -4231,6 +4231,8 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : report.semantic.status === 'unverified' ? 'действия не подтверждены доказательствами' : 'модель описания кадров не подключена'),
       ...(report.semantic.status === 'unavailable' ? ['Причина ошибки модели: ' + report.semantic.message] : []),
       'Ожидаемых действий из раскадровки: ' + expectedActions.length,
+      ...report.actionExpectations.items.slice(0, 12).map(item => 'Сцена ' + (item.sceneIndex + 1) + ' · ожидается: ' + item.action + (item.actors.length ? ' · персонажи: ' + item.actors.join(', ') : '')),
+      ...(report.actionExpectations.count > 12 ? ['Показаны первые 12 действий; всего: ' + report.actionExpectations.count] : []),
       ...(report.semantic.status === 'unverified' ? ['Модель не предоставила достаточные доказательства по каждому действию сцены.'] : []),
       'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
       ...(report.semantic.observations || []).map(item => 'Кадр ' + (item.timestamp === null ? '?' : item.timestamp.toFixed(2)) + ' сек.: ' + item.caption),
