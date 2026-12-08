@@ -77,7 +77,7 @@ test("local captioner describes evenly spaced sampled frames without claiming ve
     maxDimension: 128,
     pipelineFactory: async () => async input => {
       inputs.push(input);
-      return [{ generated_text: `Frame observation ${inputs.length}` }];
+      return [{ generated_text: `  Frame   observation\n${inputs.length}  ` }];
     }
   });
   await captioner.load();
@@ -93,6 +93,9 @@ test("local captioner describes evenly spaced sampled frames without claiming ve
   assert.equal(result.remoteInference, false);
   assert.deepEqual(result.observations.map(item => item.timestamp), [0, 5, 9]);
   assert.equal(result.observationCount, 3);
+  assert.deepEqual(result.observations.map(item => item.caption), [
+    "Frame observation 1", "Frame observation 2", "Frame observation 3"
+  ]);
   assert.deepEqual(inputs, [
     "data:image/png;base64,128x72",
     "data:image/png;base64,128x72",
