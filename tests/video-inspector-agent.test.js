@@ -102,6 +102,20 @@ test("video inspector rejects missing frames and invalid RGBA buffers", () => {
   assert.throws(() => analyzeVideoEvidence({ frames: [{ timestamp: 0, width: 2, height: 2, data: new Uint8Array(3) }] }), /valid RGBA/);
 });
 
+test("inspectVideoElement preserves required-audio status when PCM decoding is unavailable", async () => {
+  const video = {
+    addEventListener() {}, removeEventListener() {},
+    duration: 0.01, currentTime: 0, readyState: 2, videoWidth: 4, videoHeight: 4
+  };
+  const report = await inspectVideoElement(video, {
+    audioExpected: true,
+    captureFrame: () => detailedFrame(0)
+  });
+  assert.equal(report.audio.status, "not-provided");
+  assert.equal(report.evidenceComplete, false);
+  assert.equal(report.status, "incomplete");
+});
+
 test("inspectVideoElement requires finite duration instead of pretending an Infinity-duration file was fully checked", async () => {
   const video = { addEventListener() {}, removeEventListener() {}, duration: Infinity, readyState: 2, videoWidth: 16, videoHeight: 16 };
   await assert.rejects(() => inspectVideoElement(video), /finite positive video duration/);
