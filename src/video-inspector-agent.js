@@ -75,12 +75,16 @@ export function buildCharacterGroundedActionExpectations(scenes = [], characterB
         }
       : null;
     const phases = Array.isArray(scene?.actionTimeline?.phases)
-      ? scene.actionTimeline.phases.slice(0, 12).map(phase => ({
+      ? scene.actionTimeline.phases.slice(0, 12).map((phase, phaseIndex) => ({
+          phaseId: String(phase?.id || ('phase_' + (phaseIndex + 1))).slice(0, 120),
+          phase: String(phase?.phase || 'action').slice(0, 40),
           actorId: String(phase?.actorId || phase?.characterId || '').slice(0, 120),
-          action: String(phase?.action || phase?.verb || '').slice(0, 240),
+          action: String(phase?.description || phase?.action || phase?.verb || '').slice(0, 240),
           start: Number.isFinite(phase?.start) ? phase.start : null,
           end: Number.isFinite(phase?.end) ? phase.end : null
-        })).filter(phase => phase.action)
+        })).filter(phase => phase.action && phase.actorId &&
+          Number.isFinite(phase.start) && Number.isFinite(phase.end) &&
+          phase.start >= 0 && phase.start < phase.end && phase.end <= 1)
       : [];
     return {
       sceneId: String(scene?.id || ('scene_' + (index + 1))).slice(0, 120),
@@ -290,7 +294,21 @@ export function analyzeVideoEvidence({
           targetId: String(item.interaction.targetId || "").slice(0, 120),
           evidence: String(item.interaction.evidence || "").slice(0, 300)
         } : null,
-        phases: Array.isArray(item?.phases) ? item.phases.slice(0, 12) : []
+        phases: Array.isArray(item?.phases) ? item.phases.slice(0, 12).filter(phase =>
+          phase && typeof phase === "object" && !Array.isArray(phase) &&
+          typeof phase.phaseId === "string" && phase.phaseId.trim() &&
+          typeof phase.actorId === "string" && phase.actorId.trim() &&
+          typeof phase.action === "string" && phase.action.trim() &&
+          Number.isFinite(phase.start) && Number.isFinite(phase.end) &&
+          phase.start >= 0 && phase.start < phase.end && phase.end <= 1
+        ).map(phase => ({
+          phaseId: phase.phaseId.slice(0, 120),
+          phase: String(phase.phase || "action").slice(0, 40),
+          actorId: phase.actorId.trim().slice(0, 120),
+          action: phase.action.trim().slice(0, 240),
+          start: phase.start,
+          end: phase.end
+        })) : []
       })).filter(item => item.action)
     : [];
   const validObservations = Array.isArray(semanticAnalysis?.observations)
@@ -323,6 +341,18 @@ export function analyzeVideoEvidence({
         matchedExpectedInteraction: item?.matchedExpectedInteraction === true
       }))
     : [];
+  const phaseEvidence = Array.isArray(semanticAnalysis?.phaseEvidence)
+    ? semanticAnalysis.phaseEvidence.slice(0, 100).map(item => ({
+        sceneId: String(item?.sceneId || "").slice(0, 120),
+        phaseId: String(item?.phaseId || "").trim().slice(0, 120),
+        actorId: String(item?.actorId || "").trim().slice(0, 120),
+        observedAction: String(item?.observedAction || "").trim().slice(0, 500),
+        observation: String(item?.observation || "").trim().slice(0, 500),
+        phaseProgress: Number.isFinite(item?.phaseProgress) ? item.phaseProgress : null,
+        confidence: Number.isFinite(item?.confidence) ? item.confidence : null,
+        matchedExpectedPhase: item?.matchedExpectedPhase === true
+      }))
+    : [];
   const evidenceInFilmRange = evidence => Number.isFinite(evidence.timestamp) &&
     evidence.timestamp >= first.timestamp && evidence.timestamp <= last.timestamp &&
     Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 && evidence.confidence <= 1 &&
@@ -344,10 +374,23 @@ export function analyzeVideoEvidence({
       evidence.targetId.toLocaleLowerCase() === expected.interaction.targetId.toLocaleLowerCase() &&
       evidenceInFilmRange(evidence) && Boolean(evidence.observedInteraction))
   );
+  const expectedPhases = expectedActionList.flatMap(expected =>
+    expected.phases.map(phase => ({ ...phase, sceneId: expected.sceneId }))
+  );
+  const phaseEvidenceComplete = expectedPhases.every(expected =>
+    phaseEvidence.some(evidence => evidence.sceneId === expected.sceneId &&
+      evidence.phaseId === expected.phaseId &&
+      evidence.actorId.toLocaleLowerCase() === expected.actorId.toLocaleLowerCase() &&
+      evidence.matchedExpectedPhase &&
+      Number.isFinite(evidence.phaseProgress) &&
+      evidence.phaseProgress >= expected.start && evidence.phaseProgress <= expected.end &&
+      Number.isFinite(evidence.confidence) && evidence.confidence >= 0.7 && evidence.confidence <= 1 &&
+      Boolean(evidence.observedAction && evidence.observation))
+  );
   const semanticVerified = semanticAnalysis?.status === "analyzed" &&
     semanticAnalysis.verified === true && Number.isInteger(semanticAnalysis.checkedActions) &&
     semanticAnalysis.checkedActions >= expectedActionList.length && actionEvidenceComplete &&
-    interactionEvidenceComplete;
+    interactionEvidenceComplete && phaseEvidenceComplete;
   const semantic = semanticAnalysis?.status === "observed" && validObservations.length
     ? {
         status: "observed",
@@ -367,7 +410,7 @@ export function analyzeVideoEvidence({
           message: String(semanticAnalysis.message || "The optional vision model could not analyze the sampled frames.").slice(0, 500)
         }
       : semanticVerified
-        ? { ...semanticAnalysis, actionEvidence, interactionEvidence }
+        ? { ...semanticAnalysis, actionEvidence, interactionEvidence, phaseEvidence }
         : semanticAnalysis?.status === "analyzed"
           ? {
               status: "unverified",
@@ -375,7 +418,8 @@ export function analyzeVideoEvidence({
               checkedActions: Number.isInteger(semanticAnalysis.checkedActions) ? semanticAnalysis.checkedActions : 0,
               actionEvidence,
               interactionEvidence,
-              message: "The vision adapter did not provide complete scene-linked action and interaction evidence at confidence 0.70 or higher for every expected action."
+              phaseEvidence,
+              message: "The vision adapter did not provide complete scene-linked action, interaction, and per-phase evidence at confidence 0.70 or higher for every expected beat."
             }
           : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
   const hasWarnings = findings.length > 0;
