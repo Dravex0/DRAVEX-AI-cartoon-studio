@@ -194,9 +194,15 @@ export function analyzeVideoEvidence({
         observations: validObservations,
         message: String(semanticAnalysis.message || "Frame captions are observations only; intended actions and identity remain unverified.").slice(0, 500)
       }
-    : semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
-      ? semanticAnalysis
-      : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
+    : semanticAnalysis?.status === "unavailable"
+      ? {
+          status: "unavailable",
+          verified: false,
+          message: String(semanticAnalysis.message || "The optional vision model could not analyze the sampled frames.").slice(0, 500)
+        }
+      : semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
+        ? semanticAnalysis
+        : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
   const hasWarnings = findings.length > 0;
   const evidenceComplete = semantic.verified && (!audioExpected || audioReport.status === "analyzed");
   return {
@@ -321,7 +327,17 @@ export async function inspectVideoElement(video, {
     }
     let semanticAnalysis = null;
     if (typeof semanticAnalyzer === "function") {
-      semanticAnalysis = await semanticAnalyzer({ frames, expectedSceneCount, sceneBoundaries, signal });
+      try {
+        semanticAnalysis = await semanticAnalyzer({ frames, expectedSceneCount, sceneBoundaries, signal });
+      } catch (error) {
+        if (error?.name === "AbortError" || signal?.aborted) throw error;
+        // Optional semantic analysis must not discard valid frame/audio evidence.
+        semanticAnalysis = {
+          status: "unavailable",
+          verified: false,
+          message: String(error?.message || "The optional local vision model failed.").slice(0, 500)
+        };
+      }
     }
     return analyzeVideoEvidence({
       frames, audio: audioEvidence, expectedDurationSeconds: expectedDurationSeconds ?? duration,
