@@ -198,8 +198,8 @@ export function analyzeVideoEvidence({
         actorId: String(item?.actorId || "").trim().slice(0, 120),
         observedAction: String(item?.observedAction || "").trim().slice(0, 500),
         observation: String(item?.observation || "").trim().slice(0, 500),
-        timestamp: Number(item?.timestamp),
-        confidence: Number(item?.confidence),
+        timestamp: Number.isFinite(item?.timestamp) ? item.timestamp : null,
+        confidence: Number.isFinite(item?.confidence) ? item.confidence : null,
         matchedExpectedAction: item?.matchedExpectedAction === true
       }))
     : [];
@@ -257,6 +257,10 @@ export function analyzeVideoEvidence({
       sampledSpanSeconds: duration,
       frameDimensions: { width: first.width, height: first.height },
       audio: audioReport.status
+    },
+    actionExpectations: {
+      count: expectedActionList.length,
+      items: expectedActionList
     },
     visual: {
       nearBlackFrameCount: darkFrames.length,
