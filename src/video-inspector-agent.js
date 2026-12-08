@@ -75,6 +75,8 @@ function inspectFrame(frame) {
     timestamp: Number(frame.timestamp) || 0,
     width,
     height,
+    sourceWidth: frame.sourceWidth || width,
+    sourceHeight: frame.sourceHeight || height,
     darkPixelRatio: dark / pixels,
     meanLuminance: mean,
     luminanceVariance: Math.max(0, sumSquares / pixels - mean * mean),
