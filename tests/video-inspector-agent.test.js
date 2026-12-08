@@ -110,6 +110,36 @@ test("semantic checks remain explicitly unverified without a real analyzer", () 
   assert.match(report.semantic.message, /real vision model adapter/i);
 });
 
+test("optional semantic model failures preserve valid pixel and audio inspection", async () => {
+  const listeners = new Map();
+  let currentTime = 0;
+  const video = {
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
+    duration: 1, readyState: 2, videoWidth: 4, videoHeight: 4,
+    get currentTime() { return currentTime; },
+    set currentTime(value) {
+      currentTime = value;
+      queueMicrotask(() => listeners.get("seeked")?.());
+    },
+    pause() {},
+    get paused() { return true; }
+  };
+  let frameIndex = 0;
+  const report = await inspectVideoElement(video, {
+    captureFrame: () => {
+      const index = frameIndex++;
+      return detailedFrame(index, index ? [100, 140, 180] : [80, 120, 160]);
+    },
+    semanticAnalyzer: async () => { throw new Error("Local model exceeded available memory."); }
+  });
+  assert.equal(report.semantic.status, "unavailable");
+  assert.match(report.semantic.message, /exceeded available memory/);
+  assert.equal(report.evidenceComplete, false);
+  assert.equal(report.status, "incomplete");
+  assert.equal(report.coverage.sampledFrames, 2);
+});
+
 test("video inspector rejects missing frames and invalid RGBA buffers", () => {
   assert.throws(() => analyzeVideoEvidence({ frames: [] }), /At least one decoded frame/);
   assert.throws(() => analyzeVideoEvidence({ frames: [{ timestamp: 0, width: 2, height: 2, data: new Uint8Array(3) }] }), /valid RGBA/);
