@@ -51,6 +51,8 @@ test("video inspector flags near-black and low-detail frames", () => {
   const report = analyzeVideoEvidence({ frames: [black, flat] });
   assert.ok(report.findings.some(item => item.code === "near-black-frames"));
   assert.ok(report.findings.some(item => item.code === "low-detail-frames"));
+  assert.equal(report.status, "incomplete");
+  assert.equal(report.evidenceComplete, false);
 });
 
 test("video inspector distinguishes likely-static shots from visible pixel movement", () => {
