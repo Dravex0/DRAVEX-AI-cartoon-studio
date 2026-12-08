@@ -140,9 +140,9 @@ export function createLocalVideoCaptioner({
         };
         if (requestedBackend === "webgpu") options.device = "webgpu";
         const nextPipeline = await pipelineFactory("image-to-text", DEFAULT_MODEL_ID, options);
-        assertActive(signal);
-        if (disposed) {
+        if (signal?.aborted || disposed) {
           await nextPipeline?.dispose?.();
+          assertActive(signal);
           throw new Error("Local video captioner has been disposed.");
         }
         if (typeof nextPipeline !== "function") {
