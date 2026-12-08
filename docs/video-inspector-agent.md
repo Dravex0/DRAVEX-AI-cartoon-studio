@@ -5,9 +5,9 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 ## What it can measure today
 
 - Seek through a decoded HTML video and capture actual RGBA frame samples.
-- Flag near-black frames, low-detail frames, and consecutive samples with identical luminance statistics (a warning, not proof of a freeze).
+- Flag near-black frames, low-detail frames, and consecutive samples with identical fingerprints from a uniform 32×32-or-smaller pixel grid (a warning, not proof of a freeze).
 - Compare sampled frame span with an expected duration and check supplied storyboard scene-boundary metadata.
-- Analyze explicitly supplied PCM audio samples for RMS, silence ratio, and clipping.
+- Decode the exported WebM locally through Web Audio when supported, then analyze its PCM samples for RMS, silence ratio, and clipping. If decoding fails, preserve an incomplete status when the export was expected to contain sound.
 - Return a structured report with evidence, findings, and coverage.
 
 ## What it does not pretend to understand
@@ -18,7 +18,7 @@ Audio analysis also requires real PCM samples to be supplied by the caller. The 
 
 ## Browser integration
 
-Call `inspectVideoElement(video, options)` with the actual downloaded WebM opened in a video element. The agent seeks across the finite-duration timeline and captures frames locally through Canvas. Pass measured PCM evidence through `audioEvidence` when available. The caller should retain the returned report with the film project and block a "fully verified" badge whenever required evidence is missing.
+Call `inspectVideoElement(video, options)` with the actual downloaded WebM opened in a video element. The agent seeks across the finite-duration timeline and captures frames locally through Canvas. Pass measured PCM evidence through `audioEvidence` when available. The app's Video Inspector attempts this decode directly from the same local Blob URL used by the player and download link. The caller should retain the returned report with the film project and block a "fully verified" badge whenever required evidence is missing.
 
 A MediaRecorder WebM whose duration remains `Infinity` cannot receive a full-timeline pass through this API. It must first be remuxed/finalized or inspected by a streaming sampler that observes playback through the `ended` event; the agent deliberately refuses to claim complete coverage.
 
