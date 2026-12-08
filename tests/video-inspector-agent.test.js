@@ -445,3 +445,24 @@ test("video inspector requires scene-linked evidence for every planned interacti
   assert.equal(complete.evidenceComplete, true);
   assert.equal(complete.semantic.interactionEvidence.length, 1);
 });
+
+
+test("video inspector does not silently skip interaction expectations missing an actor or target", () => {
+  const report = analyzeVideoEvidence({
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions: [{
+      sceneId: "scene-help", action: "Foxy helps Bird.", actors: ["Foxy", "Bird"],
+      interaction: { type: "help", actorId: "Foxy", targetId: "" }
+    }],
+    semanticAnalysis: {
+      status: "analyzed", verified: true, checkedActions: 1,
+      actionEvidence: [{
+        sceneId: "scene-help", actorId: "Foxy", observedAction: "Foxy helps Bird.",
+        observation: "Foxy is next to Bird.", timestamp: 0.5, confidence: 0.95, matchedExpectedAction: true
+      }]
+    }
+  });
+  assert.equal(report.semantic.status, "unverified");
+  assert.equal(report.semantic.verified, false);
+  assert.equal(report.evidenceComplete, false);
+});
