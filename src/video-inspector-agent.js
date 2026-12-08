@@ -37,6 +37,64 @@ function downsampleFrame(frame, maxDimension) {
   };
 }
 
+
+/**
+ * Build inspection expectations from the storyboard's explicit scene cast and
+ * the saved Character Bible. This is source-grounded metadata, not visual
+ * recognition; scenes with no assigned cast intentionally expect no actors.
+ */
+export function buildCharacterGroundedActionExpectations(scenes = [], characterBible = []) {
+  const profiles = Array.isArray(characterBible) ? characterBible : [];
+  const profileById = new Map();
+  for (const profile of profiles) {
+    const id = String(profile?.characterId || '').trim();
+    if (id && !profileById.has(id.toLocaleLowerCase())) profileById.set(id.toLocaleLowerCase(), profile);
+  }
+  return (Array.isArray(scenes) ? scenes : []).slice(0, 50).map((scene, index) => {
+    const actors = Array.isArray(scene?.characters)
+      ? [...new Set(scene.characters.map(value => String(value || '').trim()).filter(Boolean))].slice(0, 12)
+      : [];
+    const expectedCharacters = actors.map(actorId => {
+      const profile = profileById.get(actorId.toLocaleLowerCase());
+      if (!profile) return { characterId: actorId };
+      return {
+        characterId: actorId,
+        species: String(profile.species || '').slice(0, 120),
+        visualDescription: String(profile.visualDescription || '').slice(0, 500),
+        clothing: String(profile.clothing || '').slice(0, 300),
+        distinctiveFeatures: String(profile.distinctiveFeatures || '').slice(0, 300),
+        colors: String(profile.colors || '').slice(0, 180)
+      };
+    });
+    const interaction = scene?.interaction && typeof scene.interaction === 'object'
+      ? {
+          type: String(scene.interaction.type || '').slice(0, 80),
+          actorId: String(scene.interaction.actorId || '').slice(0, 120),
+          targetId: String(scene.interaction.targetId || '').slice(0, 120),
+          evidence: String(scene.interaction.evidence || '').slice(0, 300)
+        }
+      : null;
+    const phases = Array.isArray(scene?.actionTimeline?.phases)
+      ? scene.actionTimeline.phases.slice(0, 12).map(phase => ({
+          actorId: String(phase?.actorId || phase?.characterId || '').slice(0, 120),
+          action: String(phase?.action || phase?.verb || '').slice(0, 240),
+          start: Number.isFinite(phase?.start) ? phase.start : null,
+          end: Number.isFinite(phase?.end) ? phase.end : null
+        })).filter(phase => phase.action)
+      : [];
+    return {
+      sceneId: String(scene?.id || ('scene_' + (index + 1))).slice(0, 120),
+      sceneIndex: index,
+      action: String(scene?.visibleAction || scene?.motionPrompt || scene?.storyDetail || scene?.description || '').trim().slice(0, 500),
+      actors,
+      expectedCharacters,
+      interaction,
+      phases,
+      camera: String(scene?.camera || '').slice(0, 240)
+    };
+  }).filter(item => item.action);
+}
+
 function inspectFrame(frame) {
   const { width, height, data } = frame || {};
   if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1 ||
@@ -217,7 +275,22 @@ export function analyzeVideoEvidence({
         sceneIndex: Number.isInteger(item?.sceneIndex) && item.sceneIndex >= 0 ? item.sceneIndex : index,
         action: String(item?.action || "").trim().slice(0, 500),
         actors: Array.isArray(item?.actors) ? [...new Set(item.actors.map(actor => String(actor || "").trim().slice(0, 120)).filter(Boolean))].slice(0, 12) : [],
-        camera: String(item?.camera || "").trim().slice(0, 240)
+        camera: String(item?.camera || "").trim().slice(0, 240),
+        expectedCharacters: Array.isArray(item?.expectedCharacters) ? item.expectedCharacters.slice(0, 12).map(profile => ({
+          characterId: String(profile?.characterId || "").trim().slice(0, 120),
+          species: String(profile?.species || "").slice(0, 120),
+          visualDescription: String(profile?.visualDescription || "").slice(0, 500),
+          clothing: String(profile?.clothing || "").slice(0, 300),
+          distinctiveFeatures: String(profile?.distinctiveFeatures || "").slice(0, 300),
+          colors: String(profile?.colors || "").slice(0, 180)
+        })) : [],
+        interaction: item?.interaction && typeof item.interaction === "object" ? {
+          type: String(item.interaction.type || "").slice(0, 80),
+          actorId: String(item.interaction.actorId || "").slice(0, 120),
+          targetId: String(item.interaction.targetId || "").slice(0, 120),
+          evidence: String(item.interaction.evidence || "").slice(0, 300)
+        } : null,
+        phases: Array.isArray(item?.phases) ? item.phases.slice(0, 12) : []
       })).filter(item => item.action)
     : [];
   const validObservations = Array.isArray(semanticAnalysis?.observations)
@@ -290,7 +363,8 @@ export function analyzeVideoEvidence({
       firstTimestamp: first.timestamp,
       lastTimestamp: last.timestamp,
       sampledSpanSeconds: duration,
-      frameDimensions: { width: first.width, height: first.height },\n      sourceFrameDimensions: { width: first.sourceWidth || first.width, height: first.sourceHeight || first.height },
+      frameDimensions: { width: first.width, height: first.height },
+      sourceFrameDimensions: { width: first.sourceWidth || first.width, height: first.sourceHeight || first.height },
       audio: audioReport.status
     },
     actionExpectations: {
