@@ -78,6 +78,7 @@ import { createAudioExportSession } from "./audio-export.js";
 import { buildLipSyncQualityReport } from "./lip-sync-quality-report.js";
 import { selectRenderableLipSyncTracks } from "./lip-sync-track-eligibility.js";
 import { waitForExportVideoReady, validateExportTracks } from "./film-export-readiness.js";
+import { inspectVideoElement } from "./video-inspector-agent.js";
 import { buildSceneMediaReport } from "./scene-media-report.js";
 import { analyzeSceneVideoMotion, captureSceneVideoFrameSamples } from "./scene-motion-analysis.js";
 import { createSceneFrameContactSheet } from "./scene-frame-contact-sheet.js";
@@ -4134,3 +4135,36 @@ async function exportFilm({signal=null,requireAllVideos=false,download=true,onPr
 $('export').onclick=()=>{void exportFilm().catch(error=>{console.error('DRAVEX export failed:',error);$('status').textContent=tr('exportFailed');})};
 try{const saved=JSON.parse(readLocalStorage('dravex-cartoon-draft')||'null');if(saved){$('idea').value=saved.idea||$('idea').value;activeCanvasFormat=normalizeCanvasFormat(saved.canvasFormat||activeCanvasFormat);$('uiLanguage').value=saved.uiLanguage||uiLang;uiLang=saved.uiLanguage||uiLang;$('character').value=saved.character||'';$('style').value=saved.style||'Storybook';$('imageQuality').value=saved.imageQuality||'standard';$('duration').value=saved.duration||'3';$('language').value=saved.language||'en';if(Array.isArray(saved.titles)&&Array.isArray(saved.descriptions)&&saved.titles.length===saved.descriptions.length&&saved.titles.length>0&&saved.titles.length<=12){titles=saved.titles.map(v=>String(v).slice(0,80));descriptions=saved.descriptions.map(v=>String(v).slice(0,500));sceneMetadata=ensureSceneIds(Array.isArray(saved.sceneMetadata)&&saved.sceneMetadata.length===titles.length?saved.sceneMetadata.map(item=>item&&typeof item==='object'?{...item}:{}):titles.map((title,index)=>({title,description:descriptions[index],prompt:descriptions[index],visibleAction:descriptions[index],camera:''})));characterBible=Array.isArray(saved.characterBible)?saved.characterBible.filter(entry=>entry&&typeof entry==='object').slice(0,20).map(normalizeCharacterReference):[];if(!characterBible.length)characterBible=upsertCharacterReference([],{characterId:$('character').value.trim()||''});sceneIndex=Math.min(Math.max(0,Number(saved.sceneIndex)||0),titles.length-1);currentStoryboardPlan={sourceText:String(saved.idea||'').trim(),sourceLanguage:String(saved.language||$('language').value),sourceCharacter:resolveStoryProtagonist(String(saved.idea||''),$('character').value.trim(),String(saved.language||$('language').value)),proceduralDemoCharacter:saved.proceduralDemoCharacter===true,scenes:sceneMetadata,titles,descriptions,eventChain:buildStoryEventChain(sceneMetadata),automaticDirectionApplied:true}}$('status').textContent=tr('restored')}}catch(e){}
 applyCanvasFormat();applyLanguage();renderScenes();applySceneEditorLanguage();syncSceneEditor();draw();sceneVideoRestorePromise=restorePersistedSceneVideos();
+
+// Local post-export QA. This inspects the same Blob URL exposed for download;
+// semantic recognition remains explicitly unverified until a local vision adapter exists.
+const videoInspectorButton = $('inspectFilm');
+if (videoInspectorButton) videoInspectorButton.addEventListener('click', async () => {
+  const player = $('finalFilmPlayer');
+  const reportNode = $('videoInspectorReport');
+  if (!player || !reportNode || !player.currentSrc) return;
+  videoInspectorButton.disabled = true;
+  reportNode.hidden = false;
+  reportNode.textContent = 'DRAVEX Video Inspector: анализ кадров…';
+  try {
+    const report = await inspectVideoElement(player, { expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null });
+    const lines = [
+      `Статус: ${report.status}`,
+      `Проверено кадров: ${report.coverage.sampledFrames}`,
+      `Охват таймлайна: ${report.coverage.firstTimestamp.toFixed(2)}–${report.coverage.lastTimestamp.toFixed(2)} сек.`,
+      `Почти чёрные кадры: ${report.visual.nearBlackFrameCount}`,
+      `Кадры с низкой детализацией: ${report.visual.lowDetailFrameCount}`,
+      `Подозрительно неподвижные пары: ${report.visual.possiblyFrozenPairs}`,
+      `Звук: ${report.audio.status === 'not-provided' ? 'не анализировался — PCM ещё не подключён' : report.audio.status}`,
+      `Понимание персонажей и действий: ${report.semantic.verified ? 'проверено моделью' : 'не проверено — локальная vision-модель не подключена'}`,
+      ...report.findings.map(item => `ВНИМАНИЕ [${item.code}]: ${item.message}`)
+    ];
+    reportNode.textContent = lines.join('\\n');
+    reportNode.dataset.status = report.status;
+  } catch (error) {
+    reportNode.textContent = `Проверка не завершена: ${String(error?.message || error)}`;
+    reportNode.dataset.status = 'incomplete';
+  } finally {
+    videoInspectorButton.disabled = false;
+  }
+});
