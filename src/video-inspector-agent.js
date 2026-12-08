@@ -122,7 +122,7 @@ export function analyzeVideoEvidence({
   });
   if (frozenPairs) findings.push({
     code: "possibly-frozen-video", severity: "warning", count: frozenPairs,
-    message: "Consecutive sampled frames have identical luminance statistics; visual review is required."
+    message: "Consecutive sampled frames have identical sampled-pixel fingerprints; visual review is required."
   });
   if (Number.isFinite(expectedDurationSeconds) && expectedDurationSeconds > 0 &&
       duration > 0 && Math.abs(duration - expectedDurationSeconds) > Math.max(1, expectedDurationSeconds * 0.15)) {
