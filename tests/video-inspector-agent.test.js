@@ -278,3 +278,63 @@ test("video inspector rejects action evidence with low confidence or the wrong a
   });
   assert.equal(impossibleConfidence.semantic.verified, false);
 });
+
+test("inspectVideoElement downsamples retained RGBA frames before storing the timeline", async () => {
+  const listeners = new Map();
+  let currentTime = 0;
+  const video = {
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
+    duration: 2, readyState: 2, videoWidth: 1280, videoHeight: 720,
+    get currentTime() { return currentTime; },
+    set currentTime(value) {
+      currentTime = value;
+      queueMicrotask(() => listeners.get("seeked")?.());
+    },
+    get paused() { return true; },
+    pause() {}
+  };
+  let captured = 0;
+  let semanticFrameSizes = null;
+  const report = await inspectVideoElement(video, {
+    maxFrameDimension: 384,
+    captureFrame: () => {
+      captured += 1;
+      const data = new Uint8ClampedArray(1280 * 720 * 4);
+      for (let offset = 0; offset < data.length; offset += 4) {
+        data[offset] = 90 + captured;
+        data[offset + 1] = 120;
+        data[offset + 2] = 150;
+        data[offset + 3] = 255;
+      }
+      return { width: 1280, height: 720, data };
+    },
+    semanticAnalyzer: async ({ frames }) => {
+      semanticFrameSizes = frames.map(item => ({
+        width: item.width,
+        height: item.height,
+        bytes: item.data.byteLength,
+        sourceWidth: item.sourceWidth,
+        sourceHeight: item.sourceHeight
+      }));
+      return { status: "observed", verified: false, observations: [{ timestamp: 0, caption: "A test frame." }] };
+    }
+  });
+  assert.equal(captured, 3);
+  assert.deepEqual(semanticFrameSizes, [
+    { width: 384, height: 216, bytes: 384 * 216 * 4, sourceWidth: 1280, sourceHeight: 720 },
+    { width: 384, height: 216, bytes: 384 * 216 * 4, sourceWidth: 1280, sourceHeight: 720 },
+    { width: 384, height: 216, bytes: 384 * 216 * 4, sourceWidth: 1280, sourceHeight: 720 }
+  ]);
+  assert.deepEqual(report.coverage.frameDimensions, { width: 384, height: 216 });
+  assert.deepEqual(report.coverage.sourceFrameDimensions, { width: 1280, height: 720 });
+  assert.equal(report.status, "incomplete");
+});
+
+test("inspectVideoElement rejects unsafe frame dimension limits", async () => {
+  const video = {
+    addEventListener() {}, removeEventListener() {},
+    duration: 1, readyState: 2, videoWidth: 16, videoHeight: 16
+  };
+  await assert.rejects(() => inspectVideoElement(video, { maxFrameDimension: 32 }), /Invalid video inspection sampling options/);
+});
