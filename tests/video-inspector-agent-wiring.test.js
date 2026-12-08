@@ -13,7 +13,9 @@ test("exported film UI exposes the local Video Inspector and honest coverage rep
   assert.match(app, /localVideoCaptioner\.analyze\(\{ frames, maxFrames: 6, signal \}\)/);
   assert.match(app, /report\.semantic\.observations/);
   assert.match(app, /const expectedActions = buildCharacterGroundedActionExpectations\(sceneMetadata, characterBible\)/);
-  assert.match(app, /expectedActions,/);\n  assert.match(app, /персонажи Character Bible/);\n  assert.match(app, /item\.interaction\?\.type/);
+  assert.match(app, /expectedActions,/);
+  assert.match(app, /персонажи Character Bible/);
+  assert.match(app, /item\.interaction\?\.type/);
   assert.match(app, /report\.semantic\.status === 'unverified'/);
   assert.match(app, /inspectVideoElement\(player, \{/);
   assert.match(app, /decodeAudioData\(mediaBytes\)/);
