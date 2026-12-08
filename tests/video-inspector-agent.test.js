@@ -141,6 +141,31 @@ test("inspectVideoElement preserves required-audio status when PCM decoding is u
   assert.equal(report.status, "incomplete");
 });
 
+test("inspectVideoElement restores the player's time and playback state after sampling", async () => {
+  const listeners = new Map();
+  let currentTime = 0.4;
+  let paused = false;
+  const video = {
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
+    duration: 1, readyState: 2, videoWidth: 4, videoHeight: 4,
+    get currentTime() { return currentTime; },
+    set currentTime(value) {
+      currentTime = value;
+      queueMicrotask(() => listeners.get("seeked")?.());
+    },
+    get paused() { return paused; },
+    pause() { paused = true; },
+    play() { paused = false; return Promise.resolve(); }
+  };
+  let frameIndex = 0;
+  await inspectVideoElement(video, {
+    captureFrame: () => detailedFrame(frameIndex++, frameIndex % 2 ? [80, 120, 160] : [100, 140, 180])
+  });
+  assert.equal(video.currentTime, 0.4);
+  assert.equal(video.paused, false);
+});
+
 test("inspectVideoElement requires finite duration instead of pretending an Infinity-duration file was fully checked", async () => {
   const video = { addEventListener() {}, removeEventListener() {}, duration: Infinity, readyState: 2, videoWidth: 16, videoHeight: 16 };
   await assert.rejects(() => inspectVideoElement(video), /finite positive video duration/);
