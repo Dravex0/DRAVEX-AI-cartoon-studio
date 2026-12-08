@@ -390,7 +390,7 @@ test("analysis report preserves scene-linked Character Bible and interaction con
   const item = report.actionExpectations.items[0];
   assert.deepEqual(item.expectedCharacters.map(profile => profile.characterId), ["Foxy", "Bird"]);
   assert.equal(item.interaction.type, "help");
-  assert.deepEqual(item.phases, [{ actorId: "Foxy", action: "open", start: 0, end: 1 }]);
+  assert.deepEqual(item.phases, [{ phaseId: "phase_1", phase: "action", actorId: "Foxy", action: "open", start: 0, end: 1 }]);
   assert.equal(report.semantic.verified, false);
 });
 
@@ -465,4 +465,75 @@ test("video inspector does not silently skip interaction expectations missing an
   assert.equal(report.semantic.status, "unverified");
   assert.equal(report.semantic.verified, false);
   assert.equal(report.evidenceComplete, false);
+});
+
+
+test("video inspector requires time-aligned evidence for every authored action phase", () => {
+  const expectedActions = buildCharacterGroundedActionExpectations([{
+    id: "scene-sequence",
+    visibleAction: "Foxy opens the door and reacts.",
+    characters: ["Foxy"],
+    actionTimeline: { phases: [
+      { id: "prepare", phase: "preparation", actorId: "Foxy", description: "Foxy reaches for the handle.", start: 0, end: 0.25 },
+      { id: "open", phase: "action", actorId: "Foxy", description: "Foxy turns the handle and opens the door.", start: 0.25, end: 0.7 },
+      { id: "react", phase: "reaction", actorId: "Foxy", description: "Foxy steps back in surprise.", start: 0.7, end: 1 }
+    ] }
+  }]);
+  const base = {
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions,
+    semanticAnalysis: {
+      status: "analyzed", verified: true, checkedActions: 1,
+      actionEvidence: [{
+        sceneId: "scene-sequence", actorId: "Foxy", observedAction: "Foxy opens the door.",
+        observation: "Foxy and the door are visible.", timestamp: 0.5, confidence: 0.95, matchedExpectedAction: true
+      }]
+    }
+  };
+  const missingBeat = analyzeVideoEvidence(base);
+  assert.equal(missingBeat.semantic.verified, false);
+  assert.equal(missingBeat.semantic.status, "unverified");
+  assert.deepEqual(missingBeat.semantic.phaseEvidence, []);
+
+  const evidence = [
+    { sceneId: "scene-sequence", phaseId: "prepare", actorId: "foxy", observedAction: "Foxy reaches for handle.", observation: "Arm extends toward handle.", phaseProgress: 0.1, confidence: 0.92, matchedExpectedPhase: true },
+    { sceneId: "scene-sequence", phaseId: "open", actorId: "Foxy", observedAction: "Foxy turns handle and opens door.", observation: "Door changes from closed to open.", phaseProgress: 0.5, confidence: 0.94, matchedExpectedPhase: true },
+    { sceneId: "scene-sequence", phaseId: "react", actorId: "Foxy", observedAction: "Foxy steps back.", observation: "Foxy moves away from doorway.", phaseProgress: 0.85, confidence: 0.91, matchedExpectedPhase: true }
+  ];
+  const complete = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, phaseEvidence: evidence }
+  });
+  assert.equal(complete.semantic.verified, true);
+  assert.equal(complete.semantic.phaseEvidence.length, 3);
+
+  const wrongTime = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, phaseEvidence: evidence.map(item =>
+      item.phaseId === "open" ? { ...item, phaseProgress: 0.95 } : item
+    ) }
+  });
+  assert.equal(wrongTime.semantic.verified, false);
+
+  const wrongActor = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, phaseEvidence: evidence.map(item =>
+      item.phaseId === "react" ? { ...item, actorId: "Bird" } : item
+    ) }
+  });
+  assert.equal(wrongActor.semantic.verified, false);
+});
+
+test("video inspector ignores malformed or out-of-range authored phases instead of trusting them", () => {
+  const expectations = buildCharacterGroundedActionExpectations([{
+    id: "scene-invalid",
+    visibleAction: "A character moves.",
+    characters: ["Foxy"],
+    actionTimeline: { phases: [
+      { id: "missing-actor", phase: "action", description: "Moves.", start: 0, end: 1 },
+      { id: "backwards", phase: "action", actorId: "Foxy", description: "Moves back.", start: 0.8, end: 0.2 },
+      { id: "valid", phase: "action", actorId: "Foxy", description: "Moves forward.", start: 0, end: 1.1 }
+    ] }
+  }]);
+  assert.deepEqual(expectations[0].phases, []);
 });
