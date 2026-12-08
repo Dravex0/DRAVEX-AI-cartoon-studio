@@ -4186,6 +4186,7 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       `Почти чёрные кадры: ${report.visual.nearBlackFrameCount}`,
       `Кадры с низкой детализацией: ${report.visual.lowDetailFrameCount}`,
       `Подозрительно неподвижные пары: ${report.visual.possiblyFrozenPairs}`,
+      `Изменение изображения: ${report.visual.motion.status === 'visible-change' ? 'движение/изменения обнаружены' : report.visual.motion.status === 'likely-static' ? 'очень мало изменений · проверьте вручную' : 'не удалось оценить'} · среднее изменение ${(report.visual.motion.meanPixelChange * 100).toFixed(2)}%`,
       `Звук: ${report.audio.status === 'analyzed' ? 'PCM проанализирован · RMS ' + report.audio.rms.toFixed(4) + ' · тишина ' + (report.audio.silenceRatio * 100).toFixed(1) + '%' : audioExpected ? 'ожидался, но PCM не удалось проверить' : 'аудио не заявлено для этого экспорта'}`,
       ...(audioDecodeNote ? [`Причина недоступности анализа звука: ${audioDecodeNote}`] : []),
       `Понимание персонажей и действий: ${report.semantic.verified ? 'проверено моделью' : 'не проверено — локальная vision-модель не подключена'}`,
