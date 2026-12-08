@@ -103,9 +103,17 @@ test("video inspector rejects missing frames and invalid RGBA buffers", () => {
 });
 
 test("inspectVideoElement preserves required-audio status when PCM decoding is unavailable", async () => {
+  const listeners = new Map();
+  let currentTime = 0;
   const video = {
-    addEventListener() {}, removeEventListener() {},
-    duration: 0.01, currentTime: 0, readyState: 2, videoWidth: 4, videoHeight: 4
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
+    duration: 1, readyState: 2, videoWidth: 4, videoHeight: 4,
+    get currentTime() { return currentTime; },
+    set currentTime(value) {
+      currentTime = value;
+      queueMicrotask(() => listeners.get("seeked")?.());
+    }
   };
   const report = await inspectVideoElement(video, {
     audioExpected: true,
