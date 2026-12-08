@@ -175,9 +175,28 @@ export function analyzeVideoEvidence({
       message: "A significant portion of supplied audio samples is clipped."
     });
   }
-  const semantic = semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
-    ? semanticAnalysis
-    : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
+  const validObservations = Array.isArray(semanticAnalysis?.observations)
+    ? semanticAnalysis.observations.filter(item => item && typeof item.caption === "string" && item.caption.trim())
+      .slice(0, 24).map(item => ({
+        timestamp: Number.isFinite(Number(item.timestamp)) ? Number(item.timestamp) : null,
+        caption: item.caption.trim().slice(0, 500)
+      }))
+    : [];
+  const semantic = semanticAnalysis?.status === "observed" && validObservations.length
+    ? {
+        status: "observed",
+        verified: false,
+        modelId: String(semanticAnalysis.modelId || "unknown").slice(0, 160),
+        backend: String(semanticAnalysis.backend || "unknown").slice(0, 20),
+        localInference: semanticAnalysis.localInference === true,
+        remoteInference: semanticAnalysis.remoteInference === true,
+        observationCount: validObservations.length,
+        observations: validObservations,
+        message: String(semanticAnalysis.message || "Frame captions are observations only; intended actions and identity remain unverified.").slice(0, 500)
+      }
+    : semanticAnalysis && semanticAnalysis.status === "analyzed" && semanticAnalysis.verified === true
+      ? semanticAnalysis
+      : { status: "not-configured", verified: false, message: "Character identity and story-action understanding require a real vision model adapter; they were not inferred from pixel statistics." };
   const hasWarnings = findings.length > 0;
   const evidenceComplete = semantic.verified && (!audioExpected || audioReport.status === "analyzed");
   return {
