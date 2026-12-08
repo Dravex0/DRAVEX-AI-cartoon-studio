@@ -8,6 +8,7 @@ The Video Inspector is a local, evidence-first QA agent for the rendered film ar
 - Flag near-black frames, low-detail frames, and consecutive samples with identical fingerprints from a uniform 32×32-or-smaller pixel grid (a warning, not proof of a freeze).
 - Estimate visible pixel change between sampled frames and flag very-low-motion footage for review. This is a pixel-change heuristic, not recognition of character movement; camera cuts, lighting changes, particles, and compression noise can affect it.
 - Compare sampled frame span with an expected duration and check supplied storyboard scene-boundary metadata.
+- Pass each scene's expected visible action, scene ID, cast, and camera direction into the semantic adapter. A model cannot mark actions verified with a bare boolean: every expected action needs scene-linked evidence, a matching actor when the cast is specified, a timestamp inside the sampled timeline, a non-empty observation, and confidence of at least 0.70.
 - Decode the exported WebM locally through Web Audio when supported, then analyze its PCM samples for RMS, silence ratio, and clipping. If decoding fails, preserve an incomplete status when the export was expected to contain sound.
 - Return a structured report with evidence, findings, and coverage.
 
@@ -19,7 +20,7 @@ The model is Apache-2.0 licensed and produces short image captions. Those captio
 
 ## What it does not pretend to understand
 
-Character identity, object identity, action semantics, emotion, and lip-sync correctness still require a stronger vision/audio model adapter and grounded reference data. If no caption adapter is configured, the report says `semantic.status = "not-configured"` and `verified = false`. Pixel statistics and generic image captions are not presented as verified character recognition or action understanding.
+Character identity, object identity, action semantics, emotion, and lip-sync correctness still require a stronger vision/audio model adapter and grounded reference data. The app now supplies the storyboard's expected visible action and cast as comparison targets. An adapter must return per-scene actionEvidence (scene ID, actor ID when applicable, observed action, timestamp, confidence, and a short observation); incomplete evidence remains semantic.status = "unverified" and cannot produce a passed report. The 0.70 confidence threshold is a conservative gate, not a calibrated probability guarantee. If no caption adapter is configured, the report says `semantic.status = "not-configured"` and `verified = false`. Pixel statistics and generic image captions are not presented as verified character recognition or action understanding.
 
 Audio analysis also requires real PCM samples to be supplied by the caller. The agent does not infer audibility from the mere presence of an audio track.
 
