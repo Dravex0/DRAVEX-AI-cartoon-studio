@@ -22,6 +22,18 @@ function detailedFrame(timestamp, color = [80, 120, 160]) {
   return sample;
 }
 
+function reversedDetailedFrame(timestamp, color = [80, 120, 160]) {
+  const sample = frame(timestamp, color);
+  for (let pixel = 0; pixel < 16; pixel += 1) {
+    const offset = pixel * 4;
+    const variation = pixel % 2 === 0 ? 24 : -24;
+    sample.data[offset] = Math.max(0, Math.min(255, color[0] + variation));
+    sample.data[offset + 1] = Math.max(0, Math.min(255, color[1] + variation));
+    sample.data[offset + 2] = Math.max(0, Math.min(255, color[2] + variation));
+  }
+  return sample;
+}
+
 test("video inspector measures decoded frames and reports coverage", () => {
   const report = analyzeVideoEvidence({ frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])] });
   assert.equal(report.agent, "DRAVEX Video Inspector");
@@ -45,6 +57,14 @@ test("video inspector flags suspicious frozen samples without claiming certainty
   const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)] });
   assert.equal(report.visual.possiblyFrozenPairs, 1);
   assert.ok(report.findings.some(item => item.code === "possibly-frozen-video"));
+});
+
+test("video inspector compares actual pixel layouts instead of matching only luminance statistics", () => {
+  const report = analyzeVideoEvidence({
+    frames: [detailedFrame(0), reversedDetailedFrame(1)]
+  });
+  assert.equal(report.visual.possiblyFrozenPairs, 0);
+  assert.ok(!report.findings.some(item => item.code === "possibly-frozen-video"));
 });
 
 test("video inspector checks duration and storyboard scene evidence", () => {
