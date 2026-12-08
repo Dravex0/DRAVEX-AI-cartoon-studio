@@ -78,7 +78,7 @@ import { createAudioExportSession } from "./audio-export.js";
 import { buildLipSyncQualityReport } from "./lip-sync-quality-report.js";
 import { selectRenderableLipSyncTracks } from "./lip-sync-track-eligibility.js";
 import { waitForExportVideoReady, validateExportTracks } from "./film-export-readiness.js";
-import { inspectVideoElement } from "./video-inspector-agent.js";
+import { buildCharacterGroundedActionExpectations, inspectVideoElement } from "./video-inspector-agent.js";
 import { createLocalVideoCaptioner } from "./local-video-captioner.js";
 import { buildSceneMediaReport } from "./scene-media-report.js";
 import { analyzeSceneVideoMotion, captureSceneVideoFrameSamples } from "./scene-motion-analysis.js";
@@ -4202,13 +4202,7 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
     } else {
       audioDecodeNote = 'Web Audio API недоступен в этом браузере.';
     }
-    const expectedActions = sceneMetadata.map((scene, index) => ({
-      sceneId: String(scene?.id || ('scene_' + (index + 1))),
-      sceneIndex: index,
-      action: String(scene?.motionPrompt || scene?.visibleAction || scene?.description || '').trim(),
-      actors: Array.isArray(scene?.characters) ? scene.characters : [],
-      camera: String(scene?.camera || '')
-    })).filter(item => item.action);
+    const expectedActions = buildCharacterGroundedActionExpectations(sceneMetadata, characterBible);
     const report = await inspectVideoElement(player, {
       expectedSceneCount: Array.isArray(sceneMetadata) ? sceneMetadata.length : null,
       expectedActions,
@@ -4231,7 +4225,7 @@ if (videoInspectorButton) videoInspectorButton.addEventListener('click', async (
       'Анализ кадров: ' + (report.semantic.status === 'observed' ? 'получены локальные описания · ' + report.semantic.observationCount + ' кадров' : report.semantic.status === 'unavailable' ? 'локальная модель не смогла обработать кадры' : report.semantic.status === 'unverified' ? 'действия не подтверждены доказательствами' : 'модель описания кадров не подключена'),
       ...(report.semantic.status === 'unavailable' ? ['Причина ошибки модели: ' + report.semantic.message] : []),
       'Ожидаемых действий из раскадровки: ' + expectedActions.length,
-      ...report.actionExpectations.items.slice(0, 12).map(item => 'Сцена ' + (item.sceneIndex + 1) + ' · ожидается: ' + item.action + (item.actors.length ? ' · персонажи: ' + item.actors.join(', ') : '')),
+      ...report.actionExpectations.items.slice(0, 12).map(item => 'Сцена ' + (item.sceneIndex + 1) + ' · ожидается: ' + item.action + (item.actors.length ? ' · персонажи Character Bible: ' + item.actors.join(', ') : ' · явный состав персонажей не задан') + (item.interaction?.type ? ' · взаимодействие: ' + item.interaction.actorId + ' → ' + item.interaction.targetId + ' (' + item.interaction.type + ')' : '')),
       ...(report.actionExpectations.count > 12 ? ['Показаны первые 12 действий; всего: ' + report.actionExpectations.count] : []),
       ...(report.semantic.status === 'unverified' ? ['Модель не предоставила достаточные доказательства по каждому действию сцены.'] : []),
       'Проверка персонажей и правильности действий: ' + (report.semantic.verified ? 'подтверждена' : 'не подтверждена — подписи кадров не доказывают выполнение действий'),
