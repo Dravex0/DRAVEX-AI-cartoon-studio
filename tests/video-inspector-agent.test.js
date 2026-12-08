@@ -53,6 +53,19 @@ test("video inspector flags near-black and low-detail frames", () => {
   assert.ok(report.findings.some(item => item.code === "low-detail-frames"));
 });
 
+test("video inspector distinguishes likely-static shots from visible pixel movement", () => {
+  const still = analyzeVideoEvidence({ frames: [detailedFrame(0), detailedFrame(1)] });
+  assert.equal(still.visual.motion.status, "likely-static");
+  assert.ok(still.findings.some(item => item.code === "very-low-motion"));
+
+  const moving = analyzeVideoEvidence({
+    frames: [detailedFrame(0), reversedDetailedFrame(1)]
+  });
+  assert.equal(moving.visual.motion.status, "visible-change");
+  assert.ok(moving.visual.motion.meanPixelChange > 0);
+  assert.ok(!moving.findings.some(item => item.code === "very-low-motion"));
+});
+
 test("video inspector flags suspicious frozen samples without claiming certainty", () => {
   const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)] });
   assert.equal(report.visual.possiblyFrozenPairs, 1);
