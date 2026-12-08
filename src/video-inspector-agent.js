@@ -358,6 +358,7 @@ export async function inspectVideoElement(video, {
   expectedActions = [],
   semanticAnalyzer = null,
   audioExpected = false,
+  maxFrameDimension = 384,
   captureFrame = element => {
     const canvas = document.createElement("canvas");
     canvas.width = element.videoWidth;
@@ -373,7 +374,8 @@ export async function inspectVideoElement(video, {
   }
   if (!Number.isFinite(sampleIntervalSeconds) || sampleIntervalSeconds <= 0 ||
       !Number.isInteger(maxSamples) || maxSamples < 2 ||
-      !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      !Number.isFinite(timeoutMs) || timeoutMs <= 0 ||
+      !Number.isInteger(maxFrameDimension) || maxFrameDimension < 64 || maxFrameDimension > 1024) {
     throw new RangeError("Invalid video inspection sampling options.");
   }
   if (signal?.aborted) {
@@ -403,7 +405,7 @@ export async function inspectVideoElement(video, {
       const timestamp = index === intervals ? Math.max(0, duration - 0.05) : Math.min(duration - 0.05, index * duration / intervals);
       await waitForSeek(video, timestamp, timeoutMs, signal);
       const frame = captureFrame(video);
-      frames.push({ ...frame, timestamp });
+      frames.push(downsampleFrame({ ...frame, timestamp }, maxFrameDimension));
     }
     let semanticAnalysis = null;
     if (typeof semanticAnalyzer === "function") {
