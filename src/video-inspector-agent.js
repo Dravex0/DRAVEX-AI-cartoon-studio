@@ -13,12 +13,17 @@ function inspectFrame(frame) {
   let dark = 0;
   let sum = 0;
   let sumSquares = 0;
+  let pixelHash = 2166136261;
   const pixels = width * height;
   for (let offset = 0; offset < data.length; offset += 4) {
     const y = luminance(data[offset], data[offset + 1], data[offset + 2]);
     if (y <= 8) dark += 1;
     sum += y;
     sumSquares += y * y;
+    for (let channel = 0; channel < 3; channel += 1) {
+      pixelHash ^= data[offset + channel];
+      pixelHash = Math.imul(pixelHash, 16777619);
+    }
   }
   const mean = sum / pixels;
   return {
@@ -27,7 +32,8 @@ function inspectFrame(frame) {
     height,
     darkPixelRatio: dark / pixels,
     meanLuminance: mean,
-    luminanceVariance: Math.max(0, sumSquares / pixels - mean * mean)
+    luminanceVariance: Math.max(0, sumSquares / pixels - mean * mean),
+    pixelHash: pixelHash >>> 0
   };
 }
 
@@ -94,9 +100,7 @@ export function analyzeVideoEvidence({
   for (let index = 1; index < inspected.length; index += 1) {
     const previous = inspected[index - 1];
     const current = inspected[index];
-    if (current.timestamp > previous.timestamp && current.meanLuminance === previous.meanLuminance &&
-        current.luminanceVariance === previous.luminanceVariance &&
-        current.darkPixelRatio === previous.darkPixelRatio) frozenPairs += 1;
+    if (current.timestamp > previous.timestamp && current.pixelHash === previous.pixelHash) frozenPairs += 1;
   }
   if (darkFrames.length) findings.push({
     code: "near-black-frames", severity: "warning", count: darkFrames.length,
@@ -161,7 +165,7 @@ export function analyzeVideoEvidence({
       nearBlackFrameCount: darkFrames.length,
       lowDetailFrameCount: lowDetailFrames.length,
       possiblyFrozenPairs: frozenPairs,
-      samples: inspected
+      samples: inspected.map(({ pixelHash, ...sample }) => sample)
     },
     audio: audioReport,
     semantic,
