@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzeVideoEvidence, inspectVideoElement } from "../src/video-inspector-agent.js";
+
+function frame(timestamp, color = [80, 120, 160]) {
+  const data = new Uint8ClampedArray(4 * 4 * 4);
+  for (let index = 0; index < data.length; index += 4) {
+    data[index] = color[0]; data[index + 1] = color[1]; data[index + 2] = color[2]; data[index + 3] = 255;
+  }
+  return { timestamp, width: 4, height: 4, data };
+}
+
+test("video inspector measures decoded frames and reports coverage", () => {
+  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1, [100, 140, 180])] });
+  assert.equal(report.agent, "DRAVEX Video Inspector");
+  assert.equal(report.coverage.sampledFrames, 2);
+  assert.equal(report.coverage.sampledSpanSeconds, 1);
+  assert.equal(report.semantic.status, "not-configured");
+  assert.equal(report.semantic.verified, false);
+});
+
+test("video inspector flags near-black and low-detail frames", () => {
+  const black = frame(0, [0, 0, 0]);
+  const flat = frame(1, [120, 120, 120]);
+  const report = analyzeVideoEvidence({ frames: [black, flat] });
+  assert.ok(report.findings.some(item => item.code === "near-black-frames"));
+  assert.ok(report.findings.some(item => item.code === "low-detail-frames"));
+});
+
+test("video inspector flags suspicious frozen samples without claiming certainty", () => {
+  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)] });
+  assert.equal(report.visual.possiblyFrozenPairs, 1);
+  assert.ok(report.findings.some(item => item.code === "possibly-frozen-video"));
+});
+
+test("video inspector checks duration and storyboard scene evidence", () => {
+  const report = analyzeVideoEvidence({
+    frames: [frame(0), frame(1)],
+    expectedDurationSeconds: 8,
+    expectedSceneCount: 3,
+    sceneBoundaries: [0, 1]
+  });
+  assert.ok(report.findings.some(item => item.code === "duration-mismatch"));
+  assert.ok(report.findings.some(item => item.code === "scene-boundary-count-mismatch"));
+});
+
+test("audio evidence reports silence and clipping", () => {
+  const silent = analyzeVideoEvidence({
+    frames: [frame(0), frame(1)],
+    audio: { sampleRate: 48000, channels: [new Float32Array(64)] }
+  });
+  assert.ok(silent.findings.some(item => item.code === "audio-nearly-silent"));
+  const clipped = analyzeVideoEvidence({
+    frames: [frame(0), frame(1)],
+    audio: { sampleRate: 48000, channels: [new Float32Array(64).fill(1)] }
+  });
+  assert.ok(clipped.findings.some(item => item.code === "audio-clipping"));
+});
+
+test("semantic checks remain explicitly unverified without a real analyzer", () => {
+  const report = analyzeVideoEvidence({ frames: [frame(0), frame(1)] });
+  assert.equal(report.semantic.verified, false);
+  assert.match(report.semantic.message, /real vision model adapter/i);
+});
+
+test("video inspector rejects missing frames and invalid RGBA buffers", () => {
+  assert.throws(() => analyzeVideoEvidence({ frames: [] }), /At least one decoded frame/);
+  assert.throws(() => analyzeVideoEvidence({ frames: [{ timestamp: 0, width: 2, height: 2, data: new Uint8Array(3) }] }), /valid RGBA/);
+});
+
+test("inspectVideoElement requires finite duration instead of pretending an Infinity-duration file was fully checked", async () => {
+  const video = { addEventListener() {}, removeEventListener() {}, duration: Infinity, readyState: 2, videoWidth: 16, videoHeight: 16 };
+  await assert.rejects(() => inspectVideoElement(video), /finite positive video duration/);
+});
