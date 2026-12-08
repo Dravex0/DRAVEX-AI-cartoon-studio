@@ -227,7 +227,7 @@ test("video inspector reports passed only with scene-linked evidence for every e
     semanticAnalysis: {
       status: "analyzed", verified: true, checkedActions: 1,
       actionEvidence: [{
-        sceneId: "scene-1", actorId: "fox", observedAction: "The fox opens the door.",
+        sceneId: "scene-1", actorId: "FOX", observedAction: "The fox opens the door.",
         observation: "The fox's paw contacts the handle and the door rotates open.",
         timestamp: 0.5, confidence: 0.91, matchedExpectedAction: true
       }]
