@@ -82,7 +82,7 @@ function readCaption(output) {
   const value = typeof first?.generated_text === "string"
     ? first.generated_text
     : typeof first?.text === "string" ? first.text : "";
-  return value.trim().replace(/\\s+/g, " ").slice(0, 500);
+  return value.trim().replace(/\s+/g, " ").slice(0, 500);
 }
 
 /**
