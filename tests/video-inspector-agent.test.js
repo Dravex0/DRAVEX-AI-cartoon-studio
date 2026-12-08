@@ -207,13 +207,54 @@ test("video inspector never reports complete when requested audio evidence is mi
   assert.equal(report.evidenceComplete, false);
 });
 
-test("video inspector reports passed only when semantic and required audio evidence are verified", () => {
+test("video inspector reports passed only with scene-linked evidence for every expected action", () => {
+  const expectedActions = [{ sceneId: "scene-1", sceneIndex: 0, action: "The fox opens the door.", actors: ["fox"] }];
   const report = analyzeVideoEvidence({
     frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions,
     audioExpected: true,
     audio: { sampleRate: 48000, channels: [new Float32Array(64).fill(0.1)] },
-    semanticAnalysis: { status: "analyzed", verified: true, checkedCharacters: 1, checkedActions: 1 }
+    semanticAnalysis: {
+      status: "analyzed", verified: true, checkedActions: 1,
+      actionEvidence: [{
+        sceneId: "scene-1", actorId: "fox", observedAction: "The fox opens the door.",
+        observation: "The fox's paw contacts the handle and the door rotates open.",
+        timestamp: 0.5, confidence: 0.91, matchedExpectedAction: true
+      }]
+    }
   });
   assert.equal(report.status, "passed");
+  assert.equal(report.semantic.verified, true);
   assert.equal(report.evidenceComplete, true);
+});
+
+test("video inspector refuses a bare verified flag without action evidence", () => {
+  const report = analyzeVideoEvidence({
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions: [{ sceneId: "scene-1", action: "The fox opens the door.", actors: ["fox"] }],
+    semanticAnalysis: { status: "analyzed", verified: true, checkedActions: 1 }
+  });
+  assert.equal(report.semantic.status, "unverified");
+  assert.equal(report.semantic.verified, false);
+  assert.equal(report.evidenceComplete, false);
+  assert.equal(report.status, "incomplete");
+});
+
+test("video inspector rejects action evidence with low confidence or the wrong actor", () => {
+  const expectedActions = [{ sceneId: "scene-1", action: "The fox opens the door.", actors: ["fox"] }];
+  const base = {
+    frames: [detailedFrame(0), detailedFrame(1, [100, 140, 180])],
+    expectedActions,
+    semanticAnalysis: {
+      status: "analyzed", verified: true, checkedActions: 1,
+      actionEvidence: [{ sceneId: "scene-1", actorId: "cat", observedAction: "Opens door", observation: "A cat opens a door.", timestamp: 0.5, confidence: 0.95, matchedExpectedAction: true }]
+    }
+  };
+  const wrongActor = analyzeVideoEvidence(base);
+  assert.equal(wrongActor.semantic.verified, false);
+  const lowConfidence = analyzeVideoEvidence({
+    ...base,
+    semanticAnalysis: { ...base.semanticAnalysis, actionEvidence: [{ ...base.semanticAnalysis.actionEvidence[0], actorId: "fox", confidence: 0.42 }] }
+  });
+  assert.equal(lowConfidence.semantic.verified, false);
 });
